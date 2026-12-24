@@ -1125,6 +1125,104 @@ fieldset small {
   display: block;
   margin-top: 6px;
 }
+.limit-nav {
+  position: sticky;
+  top: -22px;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  background: var(--surface);
+  padding: 6px 0;
+}
+.limit-nav button {
+  border-radius: 8px;
+  background: var(--brand-soft);
+  color: var(--brand-text);
+  padding: 7px 12px;
+  min-height: 36px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.limit-nav button:hover {
+  background: var(--brand);
+  color: #fff;
+}
+#limits-form {
+  gap: 12px;
+}
+#limits-form fieldset {
+  scroll-margin-top: 56px;
+}
+#limits-form legend {
+  font-size: 16px;
+  margin-bottom: 4px;
+}
+.limit-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 152px;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0;
+}
+.limit-row + .limit-row,
+.change-review > div + div {
+  border-top: 1px solid var(--line);
+}
+.limit-row label,
+.change-review dt {
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.limit-row small {
+  margin-top: 3px;
+}
+.limit-row input {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  scroll-margin-top: 100px;
+}
+.limit-row.changed input {
+  border-color: var(--brand-text);
+}
+.limit-row.changed small,
+.change-review b {
+  color: var(--brand-text);
+}
+.limit-row:has(:invalid) small {
+  color: var(--red);
+}
+dialog.change-dialog {
+  width: min(560px, calc(100vw - 40px));
+}
+.change-dialog .dialog-body:focus-visible {
+  outline: 2px solid var(--brand-text);
+  outline-offset: -3px;
+}
+.change-review,
+.change-review dd {
+  margin: 0;
+}
+.change-review > div {
+  display: grid;
+  gap: 5px;
+  padding: 12px 0;
+}
+.change-review > div:first-child {
+  padding-top: 0;
+}
+.change-review > div:last-child {
+  padding-bottom: 0;
+}
+.change-review dd {
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
 .check {
   display: inline-flex;
   align-items: flex-start;
@@ -1620,6 +1718,12 @@ details[open] {
   }
 }
 @media (max-width: 700px) {
+  .limit-nav {
+    top: -16px;
+  }
+  dialog.change-dialog {
+    width: calc(100vw - 16px);
+  }
   .queue-notice {
     padding: 13px 14px;
     gap: 10px;
@@ -1887,6 +1991,45 @@ details[open] {
   }
   .between {
     flex-wrap: wrap;
+  }
+}
+@media (max-width: 520px) {
+  .limit-nav {
+    position: static;
+    gap: 4px;
+  }
+  .limit-nav button {
+    padding: 6px 8px;
+    min-height: 40px;
+  }
+  #limits-form fieldset {
+    scroll-margin-top: 12px;
+  }
+  .limit-row {
+    grid-template-columns: minmax(0, 1fr) 142px;
+    gap: 4px 12px;
+  }
+  .limit-row > div {
+    display: contents;
+  }
+  .limit-row small {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin-top: 0;
+  }
+  .limit-row input {
+    font-size: 16px;
+  }
+}
+@media (max-width: 365px) {
+  .limit-row {
+    grid-template-columns: 1fr;
+  }
+  .limit-row small {
+    grid-row: 3;
+  }
+  .limit-row input {
+    text-align: left;
   }
 }
 @media (max-width: 390px) {

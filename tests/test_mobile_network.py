@@ -309,6 +309,7 @@ def test_real_https_isolation_pairing_and_shutdown(phone_hub):
             for path in (
                 "app.js",
                 "queue.js",
+                "limits.js",
                 "common.js",
                 "settings.json",
                 "index.html",

@@ -238,6 +238,7 @@ def test_control_boundaries(fleet):
         "app.css",
         "app.js",
         "queue.js",
+        "limits.js",
         "common.js",
         "reports.js",
         "forms.js",

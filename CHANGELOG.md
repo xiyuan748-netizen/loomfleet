@@ -2,6 +2,7 @@
 
 ## Unreleased · main
 
+- Review [permission changes](docs/operations.md#permissions-and-limits) side by side. See the duration, file size, and meaning of zero while editing, including separate consent for open-ended grants and phone sessions.
 - See [why a task is waiting](docs/operations.md#queue-status) and when its next step will time out. The local queue separates busy workers from a full concurrency limit. Use `loomfleet queue` for counts or `loomfleet history --filter queued` to find tasks by deadline.
 - Reproduce the [Android handshake](docs/verification.md#android-direct-connection-on-loopback) with a delayed response, one scoped lookup, a duplicate submission and revocation on loopback.
 

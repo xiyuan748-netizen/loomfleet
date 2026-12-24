@@ -8,6 +8,7 @@ The [operator queue](operations.md#queue-status) and the additional test command
 
 - All 167 tests passed with the five Python configurations listed below. The queue checks distinguish idle capacity, occupied workers, scoped offline targets, blocked models, paused tasks and independent step deadlines. The operator’s queue is unavailable through the phone API.
 - Chromium and WebKit exercised queue search, pagination, details and refresh on synthetic data. The test used English and Chinese, light and dark themes, and widths of 320, 390, 990 and 1360 pixels. All 24 views passed the selected automated accessibility checks and horizontal overflow checks.
+- Both browsers exercised all 15 permission fields, invalid numbers, zero values, cancellation, confirmation, keyboard scrolling, reset and conflicting updates. The 48 additional views of the permission form and review dialog passed the selected automated accessibility and overflow checks. Tests used temporary profiles and did not grant access to a real project.
 - A local comparison covered 140,000 generated combinations of permissions, capabilities, activity and worker selection. The only reason that changed was `busy` becoming `parallel_limit` when an eligible worker was idle and the concurrency setting blocked dispatch.
 - The [direct check](#android-direct-connection-on-loopback) passed immediately and after a 60-second delay with the Android transport in Chromium. The separate Android 15 lab build reached approval after a 58-second response delay and another eight seconds before phone confirmation.
 

@@ -131,6 +131,7 @@ ASSETS = {
     "app.css": "text/css",
     "app.js": "text/javascript",
     "queue.js": "text/javascript",
+    "limits.js": "text/javascript",
     "common.js": "text/javascript",
     "ui.js": "text/javascript",
     "pair-phone.js": "text/javascript",

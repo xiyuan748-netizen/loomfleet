@@ -124,14 +124,29 @@ export function dialog(title, body, foot = "", id = "sheet", kind = "") {
   return el;
 }
 export function confirmDialog(title, message, confirm, danger = false) {
+  const review = Array.isArray(message);
+  const body = review
+    ? `<dl class="change-review">${message
+        .map(
+          ({ label, before, after, detail }) =>
+            `<div><dt>${h(label)}</dt><dd><span>${t("Saved ", "原值 ")}${h(before)}</span>${icon("arrow", 16)}<b>${t("New ", "新值 ")}${h(after)}</b></dd>${detail ? `<dd class="subtext">${h(detail)}</dd>` : ""}</div>`,
+        )
+        .join("")}</dl>`
+    : `<p>${h(message)}</p>`;
   const el = dialog(
     title,
-    `<p>${h(message)}</p>`,
+    body,
     button(t("Cancel", "取消"), "close") +
       button(confirm, "accept", "", danger ? "danger" : "primary"),
     "confirm",
-    "narrow",
+    review ? "change-dialog" : "narrow",
   );
+  if (review) {
+    const list = el.querySelector(".dialog-body");
+    list.tabIndex = 0;
+    list.setAttribute("role", "region");
+    list.setAttribute("aria-label", t("Changes to review", "待确认的变更"));
+  }
   el.returnValue = "";
   el.querySelector('[data-do="accept"]').onclick = () => el.close("yes");
   return new Promise((resolve) =>

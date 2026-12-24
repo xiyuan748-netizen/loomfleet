@@ -151,7 +151,13 @@ By default, model inputs are limited to 50 UTF-8 files of up to 256,000 bytes ea
 
 ## Permissions and limits
 
-Open **Settings → Permissions & limits** on the hub. Save after reviewing the changes. Reset fills in the defaults for review. The CLI updates only named fields. For example, to permit week-long grants and up to 200 input files with 512 KiB per file and 4 MiB total, run
+Open **Settings → Permissions & limits** on the hub. Reset fills in defaults for review. Save, check the changes, then select **Apply**. If another window has changed the policy, a stale save is rejected. Reopen the form to review the current values.
+
+On `main` after 0.5.2, the form shows human-readable equivalents while you type. The confirmation lists each change, including the exact integer that will be saved. In this example, 168 hours is seven days. Zero removes the queue deadline for new tasks and makes a phone session until disconnect available for separate approval. An existing phone session keeps its original expiration.
+
+<img src="permission-review.png" alt="The confirmation compares five saved and new limits, including a 512 KiB file size and a 4 MiB total." width="420">
+
+The CLI updates only named fields. For instance, to permit week-long grants and up to 200 input files with 512 KiB per file and 4 MiB total, run
 
 ```sh
 loomfleet limits

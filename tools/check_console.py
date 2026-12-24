@@ -97,6 +97,43 @@ def test_hub(executable):
                     child.wait()
 
 
+def check_policy_form(page, control, locale):
+    defaults = control("limits", defaults=True)
+    page.locator("[data-do=edit-limits]").click()
+    form = page.locator("#limits-form")
+    form.wait_for()
+    assert form.locator("input[type=number]").count() == 15
+    save = page.locator("button[form=limits-form]")
+    accept = page.locator("#confirm [data-do=accept]")
+    form.locator("#limit-invite_hours").fill("0")
+    save.click()
+    assert not page.locator("#confirm").is_visible()
+    form.locator("#limit-invite_hours").fill(str(defaults["invite_hours"]))
+    changes = {"grant_hours": 0, "file_bytes": 524288, "queue_seconds": 73}
+    for key, value in changes.items():
+        form.locator("#limit-" + key).fill(str(value))
+    assert "512 KiB" in form.locator("#limit-file_bytes-note").inner_text()
+    wait_label = "1 分钟 13 秒" if locale == "zh" else "1 min 13 s"
+    assert wait_label in form.locator("#limit-queue_seconds-note").inner_text()
+    save.click()
+    accept.wait_for()
+    assert page.locator("#confirm .change-review dt").count() == len(changes)
+    assert page.locator("#confirm .dialog-body").get_attribute("tabindex") == "0"
+    page.keyboard.press("Escape")
+    assert control("limits") == defaults
+    save.click()
+    accept.click()
+    form.wait_for(state="hidden")
+    assert control("limits") == defaults | changes
+    page.locator("[data-do=edit-limits]").click()
+    page.locator("[data-do=reset-limits]").click()
+    assert control("limits") == defaults | changes
+    save.click()
+    accept.click()
+    form.wait_for(state="hidden")
+    assert control("limits") == defaults
+
+
 def check_queue(page, control, locale):
     control("pause")
     long = control("start", goal="Open duration", mode="probe", queue_timeout=0)
@@ -235,6 +272,8 @@ def check():
                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                 page.locator('#side [data-key="settings"]').click()
                 page.locator("#settings-form").wait_for()
+                if not args.binary:
+                    check_policy_form(page, control, locale)
                 if not args.binary or "queue" in control("board"):
                     check_queue(page, control, locale)
                 page.close()
