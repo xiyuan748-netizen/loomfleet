@@ -78,7 +78,8 @@ def tables(f):
         missing = [0] * len(header)
         odd = []
         total = 0
-        for total, row in enumerate(rows, 1):
+        for row in rows:
+            total += 1
             if len(row) != len(header) and len(odd) < 100:
                 odd.append(rows.line_num)
             for i in range(len(header)):
@@ -125,7 +126,7 @@ def run(name, manifest, source, out):
                 placeholders=[
                     i
                     for i, x in enumerate(lines, 1)
-                    if re.search(r"\b(TODO|FIXME|TBD)\b|待补|待定", x, re.I)
+                    if re.search(r"\b(TODO|FIXME|TBD)\b|待补|待定", x, re.IGNORECASE)
                 ],
             )
         elif name == "sources":

@@ -16,8 +16,8 @@ import threading
 import time
 from pathlib import Path
 
+from . import __version__, network, recipes
 from . import mesh as m
-from . import recipes
 from . import workspace as ws
 
 
@@ -26,10 +26,54 @@ def folder():
 
 
 def settings():
-    return json.loads((folder() / "node.json").read_text())
+    return json.loads((folder() / "node.json").read_text(encoding="utf-8"))
+
+
+def validate_invite(inv):
+    m.check(
+        isinstance(inv, dict)
+        and all(x in inv for x in ("ticket", "hosts", "port", "cert")),
+        "Select a Loomfleet invite JSON file.",
+    )
+    m.check(
+        inv.get("format", "loomfleet-invitation-v1") == "loomfleet-invitation-v1",
+        "Unsupported invitation version",
+    )
+    m.check(
+        inv.get("expires", m.now() + 1) > m.now(),
+        "Invitation expired. Request a fresh invitation.",
+    )
+    m.check(
+        isinstance(inv["ticket"], str) and 32 <= len(inv["ticket"]) <= 128,
+        "Invalid invitation",
+    )
+    m.check(
+        isinstance(inv["hosts"], list) and 1 <= len(inv["hosts"]) <= 8,
+        "Check the hub address",
+    )
+    for host in inv["hosts"]:
+        network.validate_host(host)
+    m.check(type(inv["port"]) is int and 1 <= inv["port"] <= 65535, "Invalid hub port")
+    tls(inv["cert"])
+    if "signal" in inv:
+        from urllib.parse import urlparse
+
+        url = urlparse(inv["signal"])
+        m.check(
+            url.scheme in ("ws", "wss")
+            and url.hostname
+            and not url.username
+            and not url.password,
+            "Use an owner-controlled WebSocket endpoint.",
+        )
+        m.check(
+            all(isinstance(inv.get(k), str) for k in ("channel", "rtc_id", "rtc_key")),
+            "Missing relay settings",
+        )
 
 
 def init(inv):
+    validate_invite(inv)
     m.check(
         not (folder() / "node.json").exists(),
         "Use a fresh LOOM_NODE directory for each identity",
@@ -48,7 +92,7 @@ def init(inv):
 
 def local_config():
     p = folder() / "tools.json"
-    return json.loads(p.read_text()) if p.is_file() else {}
+    return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
 
 
 def info():
@@ -59,7 +103,8 @@ def info():
             engines.append(name)
     engines += ws.names(list(tools.get("agents", {})))
     return dict(
-        name=platform.node() or "worker",
+        name=tools.get("name") or platform.node() or "worker",
+        version=__version__,
         os=platform.system(),
         cpu=os.cpu_count() or 1,
         arch=platform.machine(),
@@ -73,6 +118,14 @@ def info():
     )
 
 
+def tls(pem):
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    ctx.load_verify_locations(cadata=pem)
+    ctx.verify_flags |= getattr(ssl, "VERIFY_X509_PARTIAL_CHAIN", 0)
+    return ctx
+
+
 def rpc(c, a):
     obj = dict(a, id=c["id"])
     key = c.get("ticket", c["secret"])
@@ -80,9 +133,7 @@ def rpc(c, a):
         from .rtc import exchange
 
         return exchange(c, obj, key)
-    ctx = ssl.create_default_context(cadata=c["cert"])
-    ctx.verify_flags |= getattr(ssl, "VERIFY_X509_PARTIAL_CHAIN", 0)
-    ctx.check_hostname = True
+    ctx = tls(c["cert"])
     last = OSError("no reachable controller")
     for host in c["hosts"]:
         conn = http.client.HTTPSConnection(host, c["port"], timeout=20, context=ctx)
@@ -236,14 +287,14 @@ def execute(j, call, tmp, stop):
     else:
         args = tools["agents"][eng]
     text = run_process(args, tmp, p, stop)
-    return (tmp / "answer").read_text() if eng == "codex" else text
+    return (tmp / "answer").read_text(encoding="utf-8") if eng == "codex" else text
 
 
 def tick(c):
     enroll(c)
     pending = folder() / "pending.json"
     if pending.exists():
-        rpc(c, json.loads(pending.read_text()))
+        rpc(c, json.loads(pending.read_text(encoding="utf-8")))
         pending.unlink()
     job = rpc(c, dict(op="poll", info=info()))
     if not job:
@@ -282,7 +333,13 @@ def tick(c):
 
 
 def loop():
-    c = settings()
+    from .lifecycle import singleton
+
+    with singleton(folder(), "worker"):
+        run_loop(settings())
+
+
+def run_loop(c):
     while True:
         try:
             if not tick(c):

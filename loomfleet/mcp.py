@@ -1,8 +1,8 @@
 import json
 import sys
 
+from . import __version__, node
 from . import mesh as m
-from . import node
 
 STR = {"type": "string"}
 TOOLS = {
@@ -21,6 +21,7 @@ TOOLS = {
 }
 ADMIN = {
     "mesh_status": ("state", {}),
+    "mesh_inspect": ("inspect", {"id": STR}),
     "mesh_files": ("catalog", {}),
     "mesh_submit": (
         "start",
@@ -32,6 +33,7 @@ ADMIN = {
             "verify": STR,
             "engine": STR,
             "target": STR,
+            "workers": {"type": "array", "items": STR},
         },
     ),
     "mesh_diff": ("diff", {"id": STR}),
@@ -53,7 +55,7 @@ def serve(grant):
                 result = dict(
                     protocolVersion=p.get("protocolVersion", "2025-03-26"),
                     capabilities={"tools": {}},
-                    serverInfo=dict(name="loomfleet", version="0.2.0"),
+                    serverInfo=dict(name="loomfleet", version=__version__),
                 )
             elif method == "tools/list":
                 result = dict(

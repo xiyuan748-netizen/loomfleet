@@ -20,6 +20,8 @@ MAX = 128 * m.LIMIT
 
 def snapshot(path, key):
     m.check(key.resolve() != path.resolve(), "archive cannot be its own key")
+    if not (m.ROOT / "mesh.db").is_file():
+        raise ValueError("No hub database to back up")
     if not key.exists():
         key.parent.mkdir(parents=True, exist_ok=True)
         with key.open("xb") as f:
@@ -96,7 +98,7 @@ def restore(path, key):
             r.update(root=m.S["project"], auto=False)
             if r["status"] == "merging":
                 r["status"] = "ready"
-    for j in list(m.S["jobs"].values()):
+    for j in m.S["jobs"].active():
         if j["status"] == "busy":
             m.retry(j, "restored checkpoint")
     m.save()

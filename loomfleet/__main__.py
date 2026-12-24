@@ -4,18 +4,45 @@ import argparse
 import json
 import os
 import sys
-import threading
 import time
-import webbrowser
 from pathlib import Path
 
+from . import __version__
 
-def main():
+
+def wait_for_run(call, rid, timeout):
+    end = time.monotonic() + timeout
+    while True:
+        run = call(dict(op="inspect", id=rid))
+        if run["status"] not in ("working", "merging"):
+            print(json.dumps(run, ensure_ascii=False, indent=2))
+            return 0 if run["status"] in ("done", "ready") else 1
+        after = end - time.monotonic()
+        if after <= 0:
+            print(
+                f"Wait timed out. Task {rid} is still active. Check with loomfleet inspect {rid}.",
+                file=sys.stderr,
+            )
+            return 124
+        time.sleep(min(0.65, after))
+
+
+def cli(argv=None):
     parser = argparse.ArgumentParser(prog="loomfleet")
+    parser.add_argument(
+        "--version", action="version", version="Loomfleet " + __version__
+    )
+    parser.add_argument(
+        "--home",
+        type=Path,
+        help="Private profile directory (defaults to LOOM_HOME or ~/.loomfleet)",
+    )
     sub = parser.add_subparsers(dest="cmd", required=True)
     for name in (
         "panel",
         "status",
+        "health",
+        "doctor",
         "worker",
         "demo",
         "signal",
@@ -23,7 +50,12 @@ def main():
         "autostart",
     ):
         sub.add_parser(name)
-    h = sub.add_parser("hub")
+    for name in ("inspect", "cancel", "again", "merge", "diff"):
+        sub.add_parser(name).add_argument("id", help="Run identifier")
+    history = sub.add_parser("history")
+    history.add_argument("--offset", type=int, default=0)
+    history.add_argument("--limit", type=int, default=25)
+    h = sub.add_parser("hub", help="Run the controller and open the local console")
     h.add_argument("--project")
     h.add_argument("--host")
     h.add_argument("--headless", action="store_true")
@@ -49,7 +81,25 @@ def main():
         default="team",
     )
     a.add_argument("--files", nargs="*", default=[])
-    a.add_argument("--target", default="")
+    a.add_argument("--target", default="", help="First stage worker ID")
+    a.add_argument(
+        "--workers",
+        nargs="+",
+        default=[],
+        help="Restrict all stages to this list of worker IDs",
+    )
+    a.add_argument(
+        "--queue-timeout",
+        type=int,
+        default=86400,
+        help="Cancel if any stage queues longer than this many seconds",
+    )
+    a.add_argument(
+        "--timeout",
+        type=int,
+        default=1800,
+        help="Seconds to wait in the CLI, without cancelling the task",
+    )
     a.add_argument("--engine", default="auto")
     a.add_argument("--recipe")
     a.add_argument("--verify")
@@ -59,60 +109,37 @@ def main():
         a = sub.add_parser(cmd)
         a.add_argument("archive", type=Path)
         a.add_argument("--key", type=Path, required=True)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    if args.home:
+        os.environ["LOOM_HOME"] = str(args.home.expanduser().resolve())
+    del args.home
     cmd = args.cmd
     if cmd == "demo":
         from .demo import run
 
         return run()
+    from . import lifecycle, node
     from . import mesh as m
-    from . import node
 
-    def panel():
-        webbrowser.open(f"http://127.0.0.1:{m.UI}/#" + m.conf()["admin"])
+    if cmd == "doctor":
+        from .diagnostics import doctor
 
+        report = doctor()
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return 0 if report["ok"] else 1
     if cmd == "hub":
-        m.setup()
-        m.open_db()
-        if args.project:
-            root = Path(args.project).resolve()
-            m.check(
-                root.is_dir()
-                and root != Path.home()
-                and root != Path(root.anchor)
-                and m.ROOT not in root.parents
-                and m.ROOT != root
-                and root not in m.ROOT.parents,
-                "use a dedicated project folder",
-            )
-            m.S.update(project=str(root), auto=False)
-        if args.host:
-            m.S["endpoint"] = args.host
-        m.save()
-        m.DB.close()
-        if not args.headless:
-            threading.Timer(1, panel).start()
-        if not args.no_worker:
-            os.environ["LOOM_NODE"] = str(m.ROOT / "local")
-            threading.Timer(
-                1, lambda: threading.Thread(target=node.loop, daemon=True).start()
-            ).start()
-        m.serve()
+        lifecycle.hub(args)
     elif cmd == "panel":
-        panel()
+        lifecycle.panel()
     elif cmd == "invite":
-        with args.file.open("xb") as f:
-            f.write(m.call({"op": "pair"}))
-        print("Share privately. Single enrollment within 24 hours.")
-    elif cmd in ("join", "worker"):
-        if cmd == "join":
-            node.init(json.loads(args.file.read_text()))
-            if args.once:
-                node.enroll(node.settings())
-                print("Enrolled")
-                return
-        if not os.getenv("LOOM_DEMO"):
-            print("Node directory:", node.folder(), flush=True)
+        lifecycle.invite(args.file)
+    elif cmd == "join":
+        lifecycle.join(args.file, args.once)
+    elif cmd == "worker":
+        m.check(
+            (node.folder() / "node.json").is_file(),
+            "No worker identity. Join using an invitation first.",
+        )
         node.loop()
     elif cmd == "mcp":
         from .mcp import serve
@@ -131,27 +158,40 @@ def main():
 
         configure(cmd == "autostart")
     else:
-        a = vars(args)
+        a = vars(args).copy()
+        if cmd == "run":
+            m.check(args.timeout > 0, "Wait timeout must be positive.")
         a["op"] = {"run": "start", "status": "state"}.get(cmd, cmd)
         if cmd == "run" and args.recipe:
             a["mode"] = "recipe"
         out = m.call(a)
         if cmd == "run" and args.wait:
-            for _ in range(1800):
-                run = next(
-                    (
-                        r
-                        for r in m.call({"op": "state"})["runs"]
-                        if r["id"] == out["id"]
-                    ),
-                    None,
-                )
-                if run and run["status"] != "working":
-                    print(m.dump(run))
-                    return 0 if run["status"] in ("done", "ready") else 1
-                time.sleep(1)
-            raise TimeoutError(out["id"])
+            return wait_for_run(m.call, out["id"], args.timeout)
         print(json.dumps(out, indent=2, ensure_ascii=False))
+
+
+def main():
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    try:
+        return cli()
+    except KeyboardInterrupt:
+        return 130
+    except Exception as error:
+        if os.getenv("LOOM_DEBUG"):
+            raise
+        reason = str(error) or type(error).__name__
+        if isinstance(error, ConnectionRefusedError):
+            reason = "Hub unreachable. Check the selected profile and ports."
+        if isinstance(error, OSError) and getattr(error, "errno", None) in (
+            48,
+            98,
+            10048,
+        ):
+            reason = "Port already in use. Check loomfleet health, or choose a different LOOM_PORT and LOOM_UI."
+        print(f"Loomfleet · {reason}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

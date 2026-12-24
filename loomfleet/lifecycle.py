@@ -1,0 +1,129 @@
+"""Process ownership, consistent startup and local identity handling."""
+
+import contextlib
+import json
+import os
+import threading
+import webbrowser
+from pathlib import Path
+
+import portalocker
+
+from . import mesh as m
+from . import node
+
+
+@contextlib.contextmanager
+def singleton(directory, role):
+    directory.mkdir(parents=True, exist_ok=True)
+    lock = portalocker.Lock(str(directory / f".{role}.lock"), mode="a", timeout=0)
+    try:
+        lock.acquire()
+    except portalocker.exceptions.LockException:
+        raise ValueError(
+            f"A {role} may already be running in this profile. Check status before starting another instance."
+        ) from None
+    try:
+        yield
+    finally:
+        lock.release()
+
+
+def panel():
+    m.call({"op": "health"})
+    if not webbrowser.open(f"http://127.0.0.1:{m.UI}/#" + m.conf()["admin"]):
+        raise ValueError(
+            "Unable to open the system browser. Run loomfleet panel in your desktop session."
+        )
+
+
+def hub(args):
+    with singleton(m.ROOT, "hub"):
+        if args.project:
+            project = Path(args.project).expanduser().resolve()
+            m.check(
+                m.valid_project(project),
+                "Use a dedicated project directory outside the profile.",
+            )
+        if args.host:
+            m.network.validate_host(args.host)
+        m.check(
+            m.PORT != m.UI and all(0 < n < 65536 for n in (m.PORT, m.UI)),
+            "Choose two different TCP ports between 1 and 65535.",
+        )
+        if not m.CFG.exists():
+            m.setup()
+            m.DB.close()
+        if not args.no_worker:
+            os.environ["LOOM_NODE"] = str(m.ROOT / "local")
+
+        def prepared():
+            identity = m.conf()["local"]
+            if args.project and str(project) != m.S["project"]:
+                m.S.update(project=str(project), auto=False, grants={})
+            if args.host:
+                m.S["endpoint"] = args.host
+            m.S["nodes"][identity]["last"] = 0
+            if not args.no_worker:
+                bind = os.getenv("LOOM_BIND") or "0.0.0.0"
+                address = {"0.0.0.0": "127.0.0.1", "::": "::1"}.get(bind, bind)
+                config = node.settings()
+                m.check(
+                    config["id"] == identity,
+                    "This local worker belongs to another hub.",
+                )
+                config.update(port=m.PORT, hosts=[address])
+                m.atomic(node.folder() / "node.json", m.dump(config))
+            m.save()
+
+        def ready():
+            if not args.no_worker:
+                threading.Thread(
+                    target=node.loop, daemon=True, name="local-worker"
+                ).start()
+            if not args.headless:
+
+                def open_panel():
+                    try:
+                        panel()
+                    except (ValueError, OSError) as err:
+                        print(str(err), flush=True)
+
+                threading.Thread(
+                    target=open_panel, daemon=True, name="open-console"
+                ).start()
+
+        m.serve(on_ready=ready, on_bound=prepared)
+
+
+def invite(path):
+    m.check(
+        not path.exists(),
+        "This file already exists. Choose a different invitation filename.",
+    )
+    data = m.call({"op": "pair"})
+    with path.open("xb") as f:
+        f.write(data)
+    print(
+        "Single-use invitation valid for 24 hours. Share it privately with one trusted worker."
+    )
+
+
+def join(path, once=False):
+    m.check(
+        path.is_file() and path.stat().st_size < 64 * 1024,
+        "Select a small Loomfleet invitation JSON file.",
+    )
+    try:
+        inv = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (ValueError, UnicodeError):
+        raise ValueError(
+            "Could not read invitation. Use the original JSON file from the hub."
+        ) from None
+    with singleton(node.folder(), "worker"):
+        node.init(inv)
+        if once:
+            node.enroll(node.settings())
+            print("Enrolled. Run loomfleet worker to begin accepting tasks.")
+            return
+        node.run_loop(node.settings())

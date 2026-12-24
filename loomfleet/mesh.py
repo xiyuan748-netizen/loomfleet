@@ -8,12 +8,12 @@ import hmac
 import http.client
 import http.server
 import json
+import math
 import os
 import re
 import secrets
 import signal
 import socket
-import sqlite3
 import ssl
 import sys
 import tempfile
@@ -21,6 +21,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import __version__, network, scheduling, storage
 from . import workspace as ws
 
 os.umask(0o077)
@@ -36,7 +37,7 @@ LIMIT = 1024 * 1024
 
 
 def dump(x):
-    return json.dumps(x, ensure_ascii=False, separators=(",", ":"))
+    return json.dumps(x, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
 
 def uid():
@@ -68,7 +69,7 @@ def atomic(path, data):
 
 
 def conf():
-    return json.loads(CFG.read_text())
+    return json.loads(CFG.read_text(encoding="utf-8"))
 
 
 def default_state():
@@ -91,31 +92,15 @@ def default_state():
 
 def open_db():
     global DB, S
-    DB = sqlite3.connect(ROOT / "mesh.db", check_same_thread=False)
-    DB.execute("create table if not exists mesh(id integer primary key,data text)")
-    row = DB.execute("select data from mesh where id=1").fetchone()
-    S = default_state()
-    if row:
-        S.update(json.loads(row[0]))
+    DB, S = storage.open_store(ROOT / "mesh.db", default_state())
 
 
 def save():
-    with DB:
-        DB.execute("replace into mesh values(1,?)", (dump(S),))
+    storage.commit(DB, S)
 
 
 def event(msg):
     S["events"] = ([dict(t=now(), text=msg)] + S["events"])[:120]
-
-
-def ip():
-    try:
-        options = socket.getaddrinfo(
-            socket.gethostname(), None, socket.AF_INET, socket.SOCK_STREAM
-        )
-        return next(addr[4][0] for addr in options if not addr[4][0].startswith("127."))
-    except (OSError, StopIteration):
-        return "127.0.0.1"
 
 
 def localname():
@@ -123,12 +108,17 @@ def localname():
 
 
 def pair():
+    hosts = network.hosts(S["endpoint"])
     ticket = secrets.token_urlsafe(32)
     S["tickets"] = {k: v for k, v in S["tickets"].items() if v > now()}
     S["tickets"][sha(ticket.encode())] = now() + 86400
-    hosts = list(dict.fromkeys(filter(None, [S["endpoint"], localname(), ip()])))
     invitation = dict(
-        ticket=ticket, hosts=hosts, port=PORT, cert=(ROOT / "hub.pem").read_text()
+        ticket=ticket,
+        hosts=hosts,
+        port=PORT,
+        expires=now() + 86400,
+        format="loomfleet-invitation-v1",
+        cert=(ROOT / "hub.pem").read_text(),
     )
     if os.getenv("LOOM_SIGNAL"):
         from cryptography.fernet import Fernet
@@ -151,7 +141,40 @@ def pair():
 
 # Explicit allowlist; never traverse symlinks or hidden paths.
 EXT = set(
-    "txt md py ts tsx js jsx css html json csv cs lua swift rs go java c cpp h hpp shader yaml yml xml gd sql toml vue rb dart kt".split()
+    [
+        "txt",
+        "md",
+        "py",
+        "ts",
+        "tsx",
+        "js",
+        "jsx",
+        "css",
+        "html",
+        "json",
+        "csv",
+        "cs",
+        "lua",
+        "swift",
+        "rs",
+        "go",
+        "java",
+        "c",
+        "cpp",
+        "h",
+        "hpp",
+        "shader",
+        "yaml",
+        "yml",
+        "xml",
+        "gd",
+        "sql",
+        "toml",
+        "vue",
+        "rb",
+        "dart",
+        "kt",
+    ]
 )
 
 
@@ -261,7 +284,7 @@ def folder(r):
 
 def loadfiles(r, name):
     f = folder(r) / (name + ".json")
-    return json.loads(f.read_text()) if f.exists() else {}
+    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
 
 
 def storefiles(r, name, data):
@@ -312,8 +335,7 @@ def merge(r):
             continue
         check(cur == (base[p].encode() if p in base else None), "写入期间项目发生改变")
         atomic(f, s)
-    r["status"] = "done"
-    r["error"] = ""
+    r.update(status="done", error="", ended=now(), merged=now())
     event("已合并 · " + r["goal"][:50])
 
 
@@ -323,6 +345,7 @@ def schedule(r, kind, task, target="", engine=None):
         run=r["id"],
         kind=kind,
         task=task,
+        queued=now(),
         status="queue",
         attempt=0,
         target=target,
@@ -350,7 +373,24 @@ def start(a):
     root = S["project"]
     files = readset(root, a.get("files", [])) if mode != "recipe" else {}
     target = a.get("target", "")
-    check(not target or target in S["nodes"], "找不到设备")
+    check(
+        not target or target in S["nodes"] and not S["nodes"][target].get("revoked"),
+        "Unknown or revoked worker",
+    )
+    allowed = a.get("workers", [])
+    check(
+        isinstance(allowed, list)
+        and all(
+            uid in S["nodes"] and not S["nodes"][uid].get("revoked") for uid in allowed
+        ),
+        "Invalid worker pool",
+    )
+    check(
+        not target or not allowed or target in allowed,
+        "Target must belong to the selected pool",
+    )
+    timeout = int(a.get("queue_timeout", 86400))
+    check(15 <= timeout <= 604800, "Queue timeout must be 15 seconds to 7 days")
     r = dict(
         id=uid(),
         goal=goal,
@@ -361,6 +401,8 @@ def start(a):
         engine=engine,
         auto=S["auto"],
         verify=a.get("verify"),
+        workers=list(dict.fromkeys(allowed)),
+        queue_timeout=timeout,
         target=target,
         files=list(files),
         round=0,
@@ -388,7 +430,10 @@ def start(a):
             else [
                 k
                 for k, n in S["nodes"].items()
-                if n["last"] > now() - 30 and not n.get("revoked")
+                if n["last"] > now() - 30
+                and not n.get("revoked")
+                and not n.get("paused")
+                and (not allowed or k in allowed)
             ]
         )
         for k in nodes or [""]:
@@ -400,22 +445,23 @@ def start(a):
 
 
 def jobs(r):
-    return [j for j in S["jobs"].values() if j["run"] == r["id"]]
+    return S["jobs"].children(r["id"])
 
 
 def stop(r, reason):
     for j in jobs(r):
         if j["status"] in ("queue", "busy", "waiting"):
-            j["status"] = "cancelled"
-    r.update(status="failed" if reason else "cancelled", error=reason)
+            j.update(status="cancelled", ended=now(), lease="", until=0)
+            j.pop("uploaded", None)
+    r.update(status="failed" if reason else "cancelled", error=reason, ended=now())
     event((reason or "任务已取消")[:150])
 
 
 def retry(j, err):
-    j.update(error=str(err)[:600], until=0, lease="")
+    j.update(error=str(err)[:600], until=0, lease="", last_failure=now())
     j.pop("uploaded", None)
     if j["attempt"] >= 3:
-        j["status"] = "failed"
+        j.update(status="failed", ended=now())
         r = S["runs"][j["run"]]
         if (
             j["kind"] == "recipe"
@@ -431,14 +477,26 @@ def retry(j, err):
         else:
             stop(r, j["error"])
     else:
-        j.update(status="queue", after=now() + j["attempt"] * 3)
+        j.update(status="queue", after=now() + j["attempt"] * 3, queued=now())
+        j.pop("defer", None)
+        j.pop("balance", None)
         event("重新派单 · " + j["error"][:110])
 
 
 def expire():
-    for j in list(S["jobs"].values()):
+    for j in S["jobs"].active():
         if j["status"] == "busy" and j["until"] < now():
-            retry(j, "节点失联，租约过期")
+            retry(j, "Worker lease expired")
+        elif j["status"] == "queue":
+            run = S["runs"][j["run"]]
+            if now() - j.setdefault("queued", now()) >= run.get("queue_timeout", 86400):
+                why = scheduling.reason(j, run, S, now(), set())
+                j.update(
+                    status="failed",
+                    ended=now(),
+                    error="Queue deadline reached: " + str(why),
+                )
+                stop(run, j["error"])
     day = time.strftime("%Y%m%d")
     if S["day"] != day:
         S.update(day=day, calls=0)
@@ -498,9 +556,11 @@ def prompt(r, j):
 def claim(id, n):
     if S["paused"] or n.get("paused"):
         return {}
-    if any(j["status"] == "busy" and j["node"] == id for j in S["jobs"].values()):
+    active = S["jobs"].active()
+    busy = {j["node"] for j in active if j["status"] == "busy"}
+    if id in busy:
         return {}
-    for j in S["jobs"].values():
+    for j in active:
         if (
             j["status"] != "queue"
             or j.get("after", 0) > now()
@@ -508,28 +568,18 @@ def claim(id, n):
         ):
             continue
         r = S["runs"][j["run"]]
-        if j["kind"] == "recipe" and r["recipe"] not in n.get("recipes", []):
+        if not scheduling.matches(j, r, id, n):
             continue
-        if j.get("skill") and j["skill"] not in n.get("skills", []):
-            continue
-        choices = (
-            ["codex", "claude", "ollama"] if j["engine"] == "auto" else [j["engine"]]
-        )
-        engine = next((x for x in choices if x in n["engines"]), None)
-        if j["engine"] == "auto" and j["attempt"] and engine == j.get("used"):
-            engine = next(
-                (x for x in choices if x != engine and x in n["engines"]), engine
-            )
-        if not engine or (engine != "builtin" and S["calls"] >= S["cap"]):
+        engine = scheduling.eligible_engine(j, n)
+        if engine != "builtin" and S["calls"] >= S["cap"]:
             continue
         others = [
             k
             for k, v in S["nodes"].items()
             if k != id
-            and not v.get("paused")
-            and not v.get("revoked")
-            and v["last"] > now() - 20
-            and any(x in v["engines"] for x in choices)
+            and k not in busy
+            and v["last"] > now() - scheduling.ONLINE_FOR
+            and scheduling.matches(j, r, k, v)
         ]
         avoid = (
             [a["node"] for a in jobs(r) if a["kind"] in ("work", "repair")]
@@ -545,11 +595,7 @@ def claim(id, n):
             not j["target"]
             and not j["attempt"]
             and any(
-                S["nodes"][k].get("load", 0) + 0.5 < n.get("load", 0)
-                and not any(
-                    z["status"] == "busy" and z["node"] == k for z in S["jobs"].values()
-                )
-                for k in others
+                S["nodes"][k].get("load", 0) + 0.5 < n.get("load", 0) for k in others
             )
             and now() - j.setdefault("balance", now()) < 2
         ):
@@ -566,6 +612,7 @@ def claim(id, n):
             S["calls"] += 1
         j.update(
             status="busy",
+            started=now(),
             node=id,
             lease=uid(),
             until=now() + 60,
@@ -637,7 +684,9 @@ def complete(j, raw):
     elif kind == "help":
         check(summary, "缺少答复")
         caller = S["jobs"][j["parent"]]
-        caller.update(status="queue", advice=summary, attempt=0, node="", error="")
+        caller.update(
+            status="queue", advice=summary, attempt=0, node="", error="", queued=now()
+        )
         event("协作答复已送回原任务")
     elif kind in ("work", "repair"):
         check("edits" in x and summary, "缺少交付或说明")
@@ -670,8 +719,10 @@ def complete(j, raw):
             r.update(
                 summary=summary, status="ready" if loadfiles(r, "edits") else "done"
             )
-    j.update(status="done", error="", until=0)
-    if r["status"] == "ready" and r["auto"]:
+    j.update(status="done", error="", until=0, ended=now(), lease="")
+    if r["status"] in ("ready", "done"):
+        r["ended"] = now()
+    if r["status"] == "ready" and r["auto"] and r["root"] == S["project"] and S["auto"]:
         try:
             merge(r)
         except Exception as e:
@@ -684,10 +735,29 @@ def worker(a, key):
     id = a["id"]
     op = a["op"]
     check(re.fullmatch("[0-9a-f]{16}", id), "设备标识错误")
+    if op in ("join", "poll"):
+        d = a["info"]
+        check(
+            isinstance(d, dict)
+            and isinstance(d.get("name"), str)
+            and isinstance(d.get("engines"), list),
+            "Worker metadata invalid",
+        )
+        load = float(d.get("load", 0))
+        check(
+            math.isfinite(load) and load >= 0 and 0 <= int(d.get("cpu", 0)) <= 65536,
+            "Invalid worker metrics",
+        )
     if op == "join":
+        check(
+            isinstance(a.get("key"), str)
+            and re.fullmatch(r"[A-Za-z0-9_-]{16,128}", a["key"]),
+            "Invalid pairing key",
+        )
         ticket = sha(key.encode())
         if (
             id in S["nodes"]
+            and not S["nodes"][id].get("revoked")
             and S["nodes"][id].get("enroll") == ticket
             and S["nodes"][id]["hash"] == sha(a["key"].encode())
         ):
@@ -722,9 +792,10 @@ def worker(a, key):
             recipes=ws.names(d.get("recipes", [])),
             skills=ws.names(d.get("skills", [])),
             os=str(d.get("os", ""))[:32],
-            load=float(d.get("load", 0)),
+            load=load,
             name=str(d["name"])[:80],
             engines=ws.names(d["engines"]),
+            version=str(d.get("version", ""))[:24],
             arch=str(d.get("arch", ""))[:30],
             cpu=int(d.get("cpu", 0)),
             apps=str(d.get("apps", ""))[:200],
@@ -738,6 +809,7 @@ def worker(a, key):
         return {"stop": True}
     n["last"] = now()
     if op in ("download", "upload"):
+        j["until"] = now() + 60
         check(j["kind"] == "recipe", "invalid job")
         return ws.transfer(S["runs"][j["run"]], j, a)
     if op == "beat":
@@ -755,20 +827,35 @@ def worker(a, key):
     return {}
 
 
+def public_run(r):
+    return {k: v for k, v in r.items() if k != "memory"}
+
+
+def describe(rid):
+    r = S["runs"].peek(rid)
+    t = now()
+    busy = {j["node"] for j in S["jobs"].active() if j["status"] == "busy"}
+    return dict(
+        public_run(r), jobs=[scheduling.public_job(j, r, S, t, busy) for j in jobs(r)]
+    )
+
+
 def state():
+    t = now()
+    busy = {j["node"] for j in S["jobs"].active() if j["status"] == "busy"}
+    runs = S["runs"].recent()
+    runs_by_id = {r["id"]: r for r in runs}
     return dict(
         now=now(),
         nodes={
             k: {p: x for p, x in v.items() if p not in ("hash", "enroll")}
             for k, v in S["nodes"].items()
         },
-        runs=[
-            {k: v for k, v in r.items() if k != "memory"}
-            for r in reversed(list(S["runs"].values())[-100:])
-        ],
+        runs=[public_run(r) for r in runs],
         jobs=[
-            {k: v for k, v in j.items() if k not in ("lease", "uploaded")}
-            for j in list(S["jobs"].values())[-400:]
+            scheduling.public_job(j, runs_by_id[j["run"]], S, t, busy)
+            for j in reversed(S["jobs"].recent(400))
+            if j["run"] in runs_by_id
         ],
         events=S["events"],
         paused=S["paused"],
@@ -779,15 +866,51 @@ def state():
         calls=S["calls"],
         endpoint=S["endpoint"],
         port=PORT,
+        run_count=len(S["runs"]),
+        version=__version__,
         local=conf()["local"],
         ip=localname(),
+        invitation_count=sum(ttl > t for ttl in S["tickets"].values()),
+    )
+
+
+def valid_project(root):
+    return root.is_dir() and (
+        root == ROOT / "Project"
+        or (
+            root not in (Path.home().resolve(), Path(root.anchor), ROOT)
+            and ROOT not in root.parents
+            and root not in ROOT.parents
+        )
     )
 
 
 def admin(a):
     op = a["op"]
+    if op == "health":
+        return dict(
+            version=__version__,
+            now=now(),
+            online=sum(
+                1
+                for n in S["nodes"].values()
+                if n["last"] > now() - 30 and not n.get("revoked")
+            ),
+            active=len(S["runs"].active()),
+            paused=S["paused"],
+        )
     if op == "state":
         return state()
+    if op == "inspect":
+        return describe(a["id"])
+    if op == "history":
+        limit = max(1, min(100, int(a.get("limit", 25))))
+        offset = max(0, int(a.get("offset", 0)))
+        return dict(
+            total=len(S["runs"]),
+            offset=offset,
+            runs=[public_run(r) for r in S["runs"].recent(limit, offset)],
+        )
     if op == "grant":
         return ws.grant(a)
     if op == "workspace":
@@ -807,14 +930,7 @@ def admin(a):
         return {"id": start(a)}
     if op == "settings":
         root = Path(a["project"]).expanduser().resolve()
-        check(
-            root.is_dir()
-            and root not in (Path.home(), Path(root.anchor), ROOT)
-            and ROOT not in root.parents
-            and root not in ROOT.parents
-            or root == ROOT / "Project",
-            "请选择具体项目目录",
-        )
+        check(valid_project(root), "请选择具体项目目录")
         endpoint = a.get("endpoint", "").strip()
         check(
             not endpoint or re.fullmatch(r"[A-Za-z0-9.:-]{1,253}", endpoint),
@@ -822,6 +938,10 @@ def admin(a):
         )
         cap = int(a["cap"])
         check(0 <= cap <= 500, "每日预算范围 0–500")
+        if endpoint:
+            network.validate_host(endpoint)
+        if str(root) != S["project"]:
+            S["grants"] = {}
         S.update(
             project=str(root),
             auto=bool(a["auto"]),
@@ -845,8 +965,11 @@ def admin(a):
                 if v.get("node") != a["id"]
             }
             n["revoked"] = True
+            S["grants"] = {
+                k: v for k, v in S.get("grants", {}).items() if v["node"] != a["id"]
+            }
             event("已撤销 " + n["name"])
-            for j in list(S["jobs"].values()):
+            for j in S["jobs"].active():
                 if j["node"] == a["id"] and j["status"] == "busy":
                     retry(j, "设备已撤销")
         else:
@@ -854,6 +977,10 @@ def admin(a):
     elif op in ("merge", "cancel", "diff", "again", "show"):
         r = S["runs"][a["id"]]
         if op == "merge":
+            check(
+                r["root"] == S["project"],
+                "Switch back to the original project before merging",
+            )
             merge(r)
         elif op == "cancel":
             check(r["status"] in ("working", "ready"), "该任务不可取消")
@@ -865,7 +992,7 @@ def admin(a):
             ws.show(folder(r))
         else:
             f = folder(r) / "changes.diff"
-            return dict(diff=f.read_text() if f.exists() else "")
+            return dict(diff=f.read_text(encoding="utf-8") if f.exists() else "")
     else:
         raise ValueError("未知操作")
     return {"ok": True}
@@ -881,6 +1008,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Frame-Options", "DENY")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header(
             "Content-Security-Policy",
@@ -920,6 +1048,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             auth = self.headers.get("Authorization", "")
             check(auth.startswith("Bearer ") and len(auth) < 150, "需要配对")
             if local:
+                check(self.headers.get("Host") == f"127.0.0.1:{UI}", "Invalid host")
+                check(
+                    self.headers.get("Origin") in (None, f"http://127.0.0.1:{UI}"),
+                    "Invalid origin",
+                )
                 check(hmac.compare_digest(auth[7:], conf()["admin"]), "管理密钥无效")
             size = int(self.headers.get("Content-Length", 0))
             check(1 <= size <= 4 * LIMIT, "消息过大")
@@ -929,6 +1062,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 out = admin(a) if local else worker(a, auth[7:])
                 if a["op"] not in (
                     "state",
+                    "health",
+                    "inspect",
+                    "history",
+                    "asset_catalog",
                     "catalog",
                     "diff",
                     "download",
@@ -975,7 +1112,7 @@ class Server(http.server.ThreadingHTTPServer):
             self.slots.release()
 
 
-def serve():
+def serve(on_ready=None, on_bound=None):
     open_db()
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
@@ -1002,6 +1139,8 @@ def serve():
             pass
     local = Server(("127.0.0.1", UI), Handler)
     local.local = True
+    if on_bound:
+        on_bound()
     for s in servers + [local]:
         threading.Thread(target=s.serve_forever, daemon=True).start()
     if os.getenv("LOOM_SIGNAL"):
@@ -1013,11 +1152,13 @@ def serve():
         sys.exit()
 
     signal.signal(signal.SIGTERM, done)
+    if on_ready:
+        on_ready()
     print(f"Loomfleet · worker TLS {PORT} · console 127.0.0.1:{UI}", flush=True)
     while True:
         with LOCK:
             expire()
-            for r in S["runs"].values():
+            for r in S["runs"].active():
                 if r["status"] == "merging" and not r["error"]:
                     try:
                         merge(r)
@@ -1029,6 +1170,10 @@ def serve():
 
 def setup():
     if not CFG.exists():
+        check(
+            not (ROOT / "local/node.json").exists(),
+            "This directory belongs to a worker. Start the hub with a different LOOM_HOME.",
+        )
         open_db()
         ws.certificate()
         local = uid()
@@ -1057,7 +1202,10 @@ def setup():
 
 
 def call(a):
-    conn = http.client.HTTPConnection("127.0.0.1", UI, timeout=90)
+    check(CFG.is_file(), "No hub initialized in this profile. Run loomfleet hub first.")
+    conn = http.client.HTTPConnection(
+        "127.0.0.1", UI, timeout=5 if a["op"] == "health" else 90
+    )
     conn.request(
         "POST",
         "/control",
