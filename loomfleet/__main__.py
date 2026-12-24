@@ -121,6 +121,28 @@ def cli(argv=None):
     h.add_argument("--headless", action="store_true")
     h.add_argument("--no-worker", action="store_true")
     sub.add_parser("invite").add_argument("file", type=Path)
+    budget = sub.add_parser(
+        "budget", help="Inspect or change the hub's daily model dispatch limit"
+    )
+    choice = budget.add_mutually_exclusive_group()
+    choice.add_argument(
+        "--limit", type=int, metavar="N", help="Share N model steps across the fleet"
+    )
+    choice.add_argument(
+        "--unlimited",
+        action="store_true",
+        help="Allow all enabled models without a daily cap. Provider charges may apply.",
+    )
+    choice.add_argument(
+        "--pause",
+        action="store_true",
+        help="Stop dispatching model work while keeping file tools available",
+    )
+    budget.add_argument(
+        "--except-local",
+        action="store_true",
+        help="With --limit N, exempt the local Ollama adapter on compatible workers",
+    )
     sub.add_parser(
         "inspect-invite", help="Review hub details without contacting it"
     ).add_argument("file", type=Path)
@@ -224,6 +246,17 @@ def cli(argv=None):
     from . import lifecycle, node
     from . import mesh as m
 
+    if cmd == "budget":
+        data = dict(op="budget")
+        if args.except_local and (args.limit is None or args.limit <= 0):
+            parser.error("Use --except-local with a positive --limit N")
+        if args.limit is not None or args.unlimited or args.pause:
+            data.update(
+                cap=None if args.unlimited else 0 if args.pause else args.limit,
+                unlimited_ollama=args.except_local,
+            )
+        print(json.dumps(m.call(data), ensure_ascii=False, indent=2))
+        return 0
     if cmd == "local-models":
         import asyncio
 

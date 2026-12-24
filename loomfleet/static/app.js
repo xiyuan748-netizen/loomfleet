@@ -32,7 +32,7 @@ import {
   zh,
   confirmDialog,
 } from "./common.js";
-import { devices, preferences, create } from "./forms.js";
+import { devices, preferences, create, budgetCard } from "./forms.js";
 import { detail, refreshDetail } from "./reports.js";
 
 const labels = {
@@ -144,10 +144,7 @@ function home() {
  <div class="worker-list">${shown.map(workerRow).join("")}</div>
  ${maybe(nodes.length > shown.length, button(t("All workers", "全部设备"), "nav", "arrow", "ghost small", "devices"))}
  </section>
- <section class="card budget">${cardHeader(t("Model calls today", "今日模型调用"), iconBtn(t("Configure limit", "设置上限"), "nav", "settings", "settings"))}
- <strong>${fmt(b.calls)} <small>/ ${fmt(b.cap)}</small></strong>
- <progress aria-label="${t("Model calls", "模型调用")}" max="${Math.max(b.cap, 1)}" value="${Math.min(b.calls, b.cap)}"></progress>
- <p>${b.cap ? t("Local tools use no model calls.", "本地工具不消耗模型调用次数。") : t("Model tasks are on hold.", "模型任务已暂停派发。")}</p></section>
+ ${budgetCard(b.budget)}
  </div>
  </div>`;
 }
@@ -269,6 +266,16 @@ async function refresh(force = false) {
       if (seq !== generation) return;
       main.innerHTML = view.markup;
       view.bind();
+    } else if (
+      ctx.page === "settings" &&
+      $(".budget") &&
+      !$(".budget").contains(document.activeElement)
+    ) {
+      const budget = $(".budget");
+      if (budget.dataset.stats !== JSON.stringify(b.budget)) {
+        budget.outerHTML = budgetCard(b.budget);
+        $(".budget").dataset.stats = JSON.stringify(b.budget);
+      }
     }
     if (ctx.page === "tasks") {
       if (force || initial || !$("#history-list")) {

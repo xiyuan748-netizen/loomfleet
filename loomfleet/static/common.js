@@ -198,10 +198,16 @@ export function reason(j) {
       "Retrying shortly after a failed attempt.",
       "上次尝试失败，稍后自动重试。",
     ),
-    daily_limit: t(
-      "Daily model limit reached. Adjust it in settings or wait for tomorrow.",
-      "今日模型调用已达上限，可到设置中调整或等到明天。",
-    ),
+    daily_limit:
+      ctx.board?.cap === 0
+        ? t(
+            "Model dispatch is paused. Resume it under Settings.",
+            "模型派发已暂停，请在设置中恢复。",
+          )
+        : t(
+            "Daily model limit reached. Adjust it in settings or wait for tomorrow.",
+            "今日模型调用已达上限，可到设置中调整或等到明天。",
+          ),
     no_workers: t(
       "Invite a worker or change the selected group.",
       "当前没有可用设备，请邀请设备或调整范围。",

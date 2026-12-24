@@ -116,6 +116,12 @@ def check():
                 assert "#" not in page.url
                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                 if locale == "en":
+                    page.locator('[data-do="budget"]').click()
+                    page.locator("#policy").select_option("unlimited")
+                    assert page.locator("#cap").is_disabled()
+                    page.locator('button[form="budget-form"]').click()
+                    page.locator('#confirm [data-do="accept"]').click()
+                    page.locator(".budget").get_by_text("· Unlimited").wait_for()
                     page.locator('[data-do="sample"]').click()
                     page.locator(".report-table").wait_for()
                     assert page.locator(".stats b").all_text_contents() == [
@@ -124,6 +130,13 @@ def check():
                         "1",
                     ]
                     page.keyboard.press("Escape")
+                else:
+                    page.locator(".budget").get_by_text("· 不限次数").wait_for()
+                    page.locator('[data-do="budget"]').click()
+                    page.locator("#policy").select_option("shared")
+                    page.locator("#cap").fill("10000")
+                    page.locator('button[form="budget-form"]').click()
+                    page.locator(".budget").get_by_text("· 上限 10,000").wait_for()
                 page.locator('[data-key="table-audit"]').click()
                 page.locator('[data-do="pick-inputs"]').click()
                 page.locator("#files").wait_for()

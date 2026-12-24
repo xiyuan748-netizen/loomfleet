@@ -1,16 +1,22 @@
 """Scheduler eligibility and human-readable queue reasons, with no network I/O."""
 
+from . import budget
+
 ONLINE_FOR = 30
 
 
-def eligible_engine(job, node):
+def eligible_engine(job, node, state=None):
     available = node.get("engines", ())
     choices = (
         [k for k in available if k not in ("builtin", "auto")]
         if job["engine"] == "auto"
         else [job["engine"]]
     )
-    matches = [name for name in choices if name in available]
+    matches = [
+        name
+        for name in choices
+        if name in available and (state is None or budget.allowed(state, name, node))
+    ]
     if len(matches) > 1 and job["attempt"] and matches[0] == job.get("used"):
         return matches[1]
     return matches[0] if matches else None
@@ -22,7 +28,7 @@ def requirement(job, run):
     )
 
 
-def matches(job, run, uid, node):
+def matches(job, run, uid, node, state=None):
     if node.get("revoked") or node.get("paused"):
         return False
     if job["target"] and job["target"] != uid:
@@ -33,7 +39,7 @@ def matches(job, run, uid, node):
         return False
     if job.get("skill") and job["skill"] not in node.get("skills", []):
         return False
-    return eligible_engine(job, node) is not None
+    return eligible_engine(job, node, state) is not None
 
 
 def reason(job, run, state, t, busy):
@@ -44,7 +50,7 @@ def reason(job, run, state, t, busy):
         return "fleet_paused"
     if job.get("after", 0) > t:
         return "retry_delay"
-    if job["engine"] != "builtin" and state["calls"] >= state["cap"]:
+    if job["engine"] != "builtin" and state["cap"] == 0:
         return "daily_limit"
     allowed = run.get("workers") or state["nodes"]
     pool = [
@@ -60,8 +66,10 @@ def reason(job, run, state, t, busy):
     enabled = [(k, n) for k, n in online if not n.get("paused")]
     if not enabled:
         return "worker_paused"
-    compatible = [k for k, n in enabled if matches(job, run, k, n)]
+    compatible = [k for k, n in enabled if matches(job, run, k, n, state)]
     if not compatible:
+        if any(matches(job, run, k, n) for k, n in enabled):
+            return "daily_limit"
         if job["kind"] == "recipe":
             return "missing_tool"
         if job.get("skill"):

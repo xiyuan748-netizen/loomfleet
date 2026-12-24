@@ -156,6 +156,7 @@ def info():
         cpu=os.cpu_count() or 1,
         arch=platform.machine(),
         engines=engines,
+        local_ollama="ollama" in engines,
         load=round(os.getloadavg()[0] / (os.cpu_count() or 1), 2)
         if hasattr(os, "getloadavg")
         else 0,

@@ -369,3 +369,18 @@ def test_lookup_over_worker_protocol(fleet, tmp_path):
     assert json.loads(output.read_text()) == {"line": 3, "value": "CN-42"}
     replay = json.loads(cli("again", result["id"]))["id"]
     assert json.loads(cli("inspect", replay))["lookup"] == ["city", "", "id"]
+
+
+def test_budget_cli(fleet):
+    cli, boot, *_ = fleet
+    boot()
+    assert json.loads(cli("budget", "--unlimited"))["mode"] == "unlimited"
+    assert json.loads(cli("budget"))["limit"] is None
+    assert json.loads(cli("budget", "--limit", "10000"))["remaining"] == 10000
+    assert (
+        json.loads(cli("budget", "--limit", "60", "--except-local"))["mode"]
+        == "except_local"
+    )
+    assert json.loads(cli("budget", "--pause"))["mode"] == "paused"
+    assert cli("budget", "--unlimited", "--limit", "10", code=2)
+    assert json.loads(cli("budget"))["mode"] == "paused"

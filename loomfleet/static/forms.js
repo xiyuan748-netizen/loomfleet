@@ -656,10 +656,8 @@ export async function preferences(title) {
  <h2>${t("Workspace", "项目工作区")}</h2>
  ${field(t("Project folder", "项目目录"), "project", `<div class="input-combo"><input id="project" required value="${h(prefs.project)}">${button(t("Browse", "浏览"), "browse", "folder", "small")}</div>`, t("Switching projects revokes all existing workspace grants.", "切换项目将撤销当前所有工作区授权。"))}
  ${field(t("Shared project notes", "共享项目备注"), "memory", `<textarea id="memory" rows="3" maxlength="5000" placeholder="${t("Writing rules, terminology or acceptance criteria", "写作规范、专有名词或验收条件")}">${h(prefs.memory)}</textarea>`, t("Included with new model tasks. Keep private data out.", "内容会随新模型任务发出，请不要填写敏感信息。"))}
- <div class="pair-fields">
- ${field(t("Daily model call limit", "每日模型调用上限"), "cap", `<input id="cap" type="number" min="0" max="500" required value="${prefs.cap}">`, t("Includes retries. Set to 0 to block new model calls.", "包含重试。设为 0 停止新的模型调用。"))}
  ${field(t("Worker address", "设备连接地址"), "endpoint", `<input id="endpoint" placeholder="${t("Auto-detect LAN", "自动选择局域网地址")}" value="${h(prefs.endpoint)}">`, t("IP or DNS name only. Applies to new invitations.", "只填写 IP 或域名，对新邀请生效。"))}
- </div>
+
  ${check("", t("Apply approved model changes automatically", "模型复核通过后自动写入项目"), prefs.auto, 'id="auto"')}
  <p class="subtext">${t("Keep this off for manual review. MCP proposals always require owner approval.", "默认关闭，保留人工验收。MCP 提案始终需要总控确认。")}</p>
  <div class="actions">${submit(t("Save workspace", "保存工作区"), "settings-form")}</div></form>
@@ -670,6 +668,7 @@ export async function preferences(title) {
  <div class="actions">${submit(t("Save permissions", "保存权限"), "agent-form")}</div></form>
  </div>
  <div class="stack">
+ ${budgetCard(b.budget)}
  <section class="card padded form"><h2>${t("System checks", "系统检查")}</h2>
  <p>${t("Inspect the local database, disk and worker certificate. No data is uploaded.", "检查本地数据库、磁盘和设备证书。不会上传数据。")}</p>
  ${button(t("Run diagnostics", "运行诊断"), "doctor", "pulse")}
@@ -722,7 +721,6 @@ export async function preferences(title) {
         project,
         auto,
         memory: $("#memory").value,
-        cap: Number($("#cap").value),
         endpoint: $("#endpoint").value.trim(),
       });
       await ctx.refresh(true);
@@ -804,4 +802,141 @@ on("cleanup", async () => {
   const info = await api("cleanup", { confirm: true });
   $("#sheet").close();
   notify(t("Reclaimed ", "已释放 ") + bytes(info.reclaimed_bytes));
+});
+
+export function budgetCard(stats) {
+  const unlimited = stats.mode === "unlimited",
+    paused = stats.mode === "paused";
+  const title = t("Model steps today", "今日模型步骤");
+  const number = stats.mode === "except_local" ? stats.counted : stats.total;
+  const limit = unlimited
+    ? t("Unlimited", "不限次数")
+    : paused
+      ? t("Paused", "已暂停")
+      : t("Limit ", "上限 ") + fmt(stats.limit);
+  const details =
+    stats.mode === "except_local"
+      ? t(
+          `${fmt(stats.total)} total. ${fmt(stats.local_ollama)} local Ollama steps are exempt.`,
+          `全队共 ${fmt(stats.total)} 次，其中本地 Ollama ${fmt(stats.local_ollama)} 次不计入上限。`,
+        )
+      : paused
+        ? t("File tools can still run.", "本地文件工具仍可运行。")
+        : unlimited
+          ? t(
+              "No daily cap here. Providers may still limit usage.",
+              "总控不设日限额，服务商仍可能限流。",
+            )
+          : t(
+              "Includes planning, reviews and retries.",
+              "含规划、复核与重试，文件工具不计入。",
+            );
+  return `<section class="card budget">
+  <div class="card-head"><h2>${title}</h2>${button(t("Limits", "调整上限"), "budget", "settings", "ghost small")}</div>
+  <strong>${t("Used ", "已用 ")}${fmt(number)} <small>· ${limit}</small></strong>
+  ${!unlimited && !paused ? `<progress aria-label="${title}" max="${stats.limit}" value="${Math.min(number, stats.limit)}"></progress>` : ""}
+  <p>${details}</p></section>`;
+}
+
+on("budget", async () => {
+  const stats = await api("budget");
+  const options = [
+    [
+      "except_local",
+      t(
+        "Unlimited local Ollama, cap other models",
+        "本地 Ollama 不限，其余模型限额",
+      ),
+    ],
+    ["shared", t("One shared limit for all models", "所有模型共享上限")],
+    ["unlimited", t("Unlimited for all models", "所有模型不限次数")],
+    ["paused", t("Pause new model tasks", "暂停所有模型派发")],
+  ];
+  const engines = Object.entries(stats.by_engine);
+  const sheet = dialog(
+    t("Daily model limits", "每日模型调用上限"),
+    `<form id="budget-form" class="stack">
+    <div><h3>${t("Dispatched today", "今日全队已派发")} · ${fmt(stats.total)}</h3>
+    ${maybe(engines.length, `<p>${engines.map(([name, count]) => h(name) + " " + fmt(count)).join(" · ")}</p>`)}
+    <p>${t("Planning, work, reviews and retries count separately. The hub resets these counts at local midnight. Provider billing can differ.", "规划、执行、复核和重试分别计数，总控当地零点重置。服务商的实际请求数和计费可能不同。")}</p></div>
+    ${field(t("Limit policy", "计数方式"), "policy", `<select id="policy">${options.map(([k, label]) => option(k, label, k === stats.mode)).join("")}</select>`)}
+    <div id="amount">${field(t("Steps per day", "每天最多派发次数"), "cap", `<input id="cap" type="number" min="1" step="1" required value="${stats.limit || 60}">`)}</div>
+    <div id="policy-hint" aria-live="polite"></div>
+    </form>`,
+    cancel() + submit(t("Save limits", "保存上限"), "budget-form"),
+    "sheet",
+    "narrow",
+  );
+  function change() {
+    const policy = $("#policy").value;
+    const enabled = ["shared", "except_local"].includes(policy);
+    $("#cap").disabled = !enabled;
+    $("#amount").hidden = !enabled;
+    $("#policy-hint").innerHTML =
+      policy === "unlimited"
+        ? hint(
+            t(
+              "All enabled agents can continue dispatching without a daily cap. Provider fees and rate limits still apply.",
+              "所有已启用的 Agent 可持续接单。服务商的额度、限速和费用仍然适用。",
+            ),
+            "warn",
+          )
+        : policy === "paused"
+          ? hint(
+              t(
+                "Running work can finish. File tools stay available.",
+                "已派发任务可继续执行，文件工具不受影响。",
+              ),
+            )
+          : policy === "except_local"
+            ? hint(
+                t(
+                  "Local Ollama on compatible workers is unlimited. Every other model shares this daily allowance.",
+                  "支持此功能的执行端可不限次调用本机 Ollama。其他模型共享上述额度。",
+                ),
+              )
+            : hint(
+                t(
+                  "The entire fleet shares this limit. File tools are exempt.",
+                  "所有电脑共享这个上限，文件工具不计入。",
+                ),
+              );
+  }
+  $("#policy").onchange = change;
+  change();
+  bindForm("#budget-form", async () => {
+    const mode = $("#policy").value;
+    const cap =
+      mode === "unlimited"
+        ? null
+        : mode === "paused"
+          ? 0
+          : Number($("#cap").value);
+    if (
+      ["shared", "except_local"].includes(mode) &&
+      (!Number.isSafeInteger(cap) || cap <= 0)
+    )
+      throw new Error(t("Enter a positive whole number.", "请输入正整数。"));
+    if (
+      mode === "unlimited" &&
+      stats.mode !== "unlimited" &&
+      !(await confirmDialog(
+        t("Remove the daily limit?", "移除所有模型的每日上限？"),
+        t(
+          "The hub may resume queued tasks immediately and connected providers may charge your account.",
+          "总控可能立即恢复排队任务。已连接的模型服务商可能会向你的账号收费。",
+        ),
+        t("Allow unlimited", "允许不限次调用"),
+      ))
+    )
+      return;
+    await api("budget", {
+      cap,
+      unlimited_ollama: mode === "except_local",
+      previous: [stats.mode, stats.limit],
+    });
+    sheet.close();
+    await ctx.refresh();
+    notify(t("Model limits saved.", "已保存模型调用上限。"));
+  });
 });

@@ -156,6 +156,7 @@ def board():
         auto=m.S["auto"],
         cap=m.S["cap"],
         calls=m.S["calls"],
+        budget=m.budget.report(m.S),
         endpoint=m.S["endpoint"],
         invitation_count=sum(exp > t for exp in m.S["tickets"].values()),
     )

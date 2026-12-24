@@ -17,7 +17,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import __version__, acceptance, filepolicy, network, scheduling, storage
+from . import __version__, acceptance, budget, filepolicy, network, scheduling, storage
 from . import workspace as ws
 
 os.umask(0o077)
@@ -89,6 +89,9 @@ def default_state():
         project=str(ROOT / "Project"),
         auto=False,
         cap=60,
+        unlimited_ollama=False,
+        local_calls=0,
+        model_dispatches={},
         day="",
         calls=0,
         endpoint="",
@@ -439,6 +442,9 @@ def retry(j, err):
 
 
 def expire():
+    day = time.strftime("%Y%m%d")
+    if S["day"] != day:
+        S.update(day=day, calls=0, local_calls=0, model_dispatches={})
     for j in S["jobs"].active():
         if j["status"] == "busy" and j["until"] < now():
             retry(j, "Worker lease expired")
@@ -452,9 +458,6 @@ def expire():
                     error="Queue deadline reached: " + str(why),
                 )
                 stop(run, j["error"])
-    day = time.strftime("%Y%m%d")
-    if S["day"] != day:
-        S.update(day=day, calls=0)
 
 
 def prompt(r, j, engine=""):
@@ -542,8 +545,8 @@ def claim(id, n):
         r = S["runs"][j["run"]]
         if not scheduling.matches(j, r, id, n):
             continue
-        engine = scheduling.eligible_engine(j, n)
-        if engine != "builtin" and S["calls"] >= S["cap"]:
+        engine = scheduling.eligible_engine(j, n, S)
+        if engine is None:
             continue
         others = [
             k
@@ -551,7 +554,7 @@ def claim(id, n):
             if k != id
             and k not in busy
             and v["last"] > now() - scheduling.ONLINE_FOR
-            and scheduling.matches(j, r, k, v)
+            and scheduling.matches(j, r, k, v, S)
         ]
         avoid = (
             [a["node"] for a in jobs(r) if a["kind"] in ("work", "repair")]
@@ -580,8 +583,7 @@ def claim(id, n):
         ):
             continue
         p = prompt(r, j, engine)
-        if engine != "builtin":
-            S["calls"] += 1
+        budget.account(S, engine, n)
         j.update(
             status="busy",
             started=now(),
@@ -780,6 +782,7 @@ def worker(a, key):
             load=load,
             name=str(d["name"])[:80],
             engines=ws.names(d["engines"]),
+            local_ollama=d.get("local_ollama") is True,
             version=str(d.get("version", ""))[:24],
             arch=str(d.get("arch", ""))[:30],
             cpu=int(d.get("cpu", 0)),
@@ -849,6 +852,7 @@ def state():
         memory=S["memory"],
         cap=S["cap"],
         calls=S["calls"],
+        budget=budget.report(S),
         endpoint=S["endpoint"],
         port=PORT,
         run_count=len(S["runs"]),
@@ -872,6 +876,17 @@ def valid_project(root):
 
 def admin(a):
     op = a["op"]
+    if op == "budget":
+        if "cap" in a:
+            if "previous" in a:
+                current = budget.report(S)
+                check(
+                    a["previous"] == [current["mode"], current["limit"]],
+                    "Settings changed in another tab. Reopen the limits before saving.",
+                )
+            S.update(budget.policy(S, a["cap"], a.get("unlimited_ollama")))
+            event("Updated model dispatch limit")
+        return budget.report(S)
     if op == "columns":
         from . import lookup
 
@@ -893,7 +908,17 @@ def admin(a):
             return {"id": console.sample()}
         if op == "grants":
             return console.grants()
-        return {k: S[k] for k in ("project", "memory", "endpoint", "auto", "cap")}
+        return {
+            k: S[k]
+            for k in (
+                "project",
+                "memory",
+                "endpoint",
+                "auto",
+                "cap",
+                "unlimited_ollama",
+            )
+        }
     if op in ("agents", "set_agents"):
         from . import agents
 
@@ -954,8 +979,7 @@ def admin(a):
             not endpoint or re.fullmatch(r"[A-Za-z0-9.:-]{1,253}", endpoint),
             "请输入可路由的主机地址，无需协议和端口",
         )
-        cap = int(a["cap"])
-        check(0 <= cap <= 500, "每日预算范围 0–500")
+        limits = budget.policy(S, a.get("cap", S["cap"]), a.get("unlimited_ollama"))
         if endpoint:
             network.validate_host(endpoint)
         if str(root) != S["project"]:
@@ -964,7 +988,7 @@ def admin(a):
             project=str(root),
             auto=bool(a["auto"]),
             memory=str(a["memory"])[:5000],
-            cap=cap,
+            **limits,
             endpoint=endpoint,
         )
         event("设置已保存，适用于后续任务")
@@ -1048,6 +1072,7 @@ def setup():
             "This directory belongs to a worker. Start the hub with a different LOOM_HOME.",
         )
         open_db()
+        S["unlimited_ollama"] = True
         ws.certificate()
         local = uid()
         key = secrets.token_urlsafe(32)
