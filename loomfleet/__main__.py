@@ -120,7 +120,9 @@ def cli(argv=None):
     h.add_argument("--no-worker", action="store_true")
     sub.add_parser("invite").add_argument("file", type=Path)
     j = sub.add_parser("join")
-    j.add_argument("file", type=Path)
+    j.add_argument(
+        "file", type=Path, help="Invitation JSON file or - for standard input"
+    )
     j.add_argument("--once", action="store_true")
     sub.add_parser("mcp").add_argument("--grant")
     sub.add_parser("drop").add_argument("grant")

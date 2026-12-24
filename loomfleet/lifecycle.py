@@ -3,6 +3,7 @@
 import contextlib
 import json
 import os
+import sys
 import threading
 import webbrowser
 from pathlib import Path
@@ -133,13 +134,17 @@ def invite(path):
 
 
 def join(path, once=False):
-    m.check(
-        path.is_file() and path.stat().st_size < 64 * 1024,
-        "Select a small Loomfleet invitation JSON file.",
-    )
+    hint = "Select a small Loomfleet invitation JSON file."
+    if str(path) == "-":
+        data = sys.stdin.buffer.read(65536)
+    else:
+        m.check(path.is_file(), hint)
+        with path.open("rb") as source:
+            data = source.read(65536)
+    m.check(len(data) < 65536, hint)
     try:
-        inv = json.loads(path.read_text(encoding="utf-8-sig"))
-    except (ValueError, UnicodeError):
+        inv = json.loads(data.decode("utf-8-sig"))
+    except (ValueError, RecursionError):
         raise ValueError(
             "Could not read invitation. Use the original JSON file from the hub."
         ) from None

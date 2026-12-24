@@ -42,3 +42,17 @@ def test_no_account_menu_does_not_pair(tmp_path):
     assert not list(home.rglob("*.json"))
     identity = subprocess.check_output(entry + ["identity"], env=env, timeout=30)
     assert json.loads(identity)["role"] == "new"
+
+
+def test_oversized_stdin_invitation_never_initializes_worker(tmp_path):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("LOOM_")}
+    env["LOOM_HOME"] = str(tmp_path)
+    result = subprocess.run(
+        [sys.executable, "-m", "loomfleet", "join", "-", "--once"],
+        input=b" " * 65537,
+        capture_output=True,
+        timeout=20,
+        env=env,
+    )
+    assert result.returncode == 2 and b"small" in result.stderr
+    assert not (tmp_path / "local/node.json").exists()
