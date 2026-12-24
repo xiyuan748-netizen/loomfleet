@@ -24,7 +24,7 @@ def fleet(tmp_path):
         LOOM_PORT=str(port),
         LOOM_BIND="127.0.0.1",
         PYTHONUTF8="1",
-        PYTHONPATH=str(SRC),
+        PYTHONPATH=os.pathsep.join(filter(None, [str(SRC), os.getenv("PYTHONPATH")])),
         PATH="",
     )
 
@@ -135,10 +135,7 @@ def test_invalid_invite_no_identity(fleet, tmp_path):
     cli, _, profile, *_ = fleet
     invitation = tmp_path / "example.json"
     invitation.write_text("{}", encoding="utf-8")
-    assert (
-        "invitation" in cli("join", invitation, "--once", code=2).lower()
-        or not (profile / "local/node.json").exists()
-    )
+    assert "invite" in cli("join", invitation, "--once", code=2).lower()
     assert not (profile / "local/node.json").exists()
 
 
@@ -154,3 +151,45 @@ def test_wait_does_not_cancel(capsys):
     assert wait_for_run(request, "abc", 0) == 124
     assert "inspect abc" in capsys.readouterr().err
     assert seen == [dict(op="inspect", id="abc")]
+
+
+def test_control_boundaries(fleet):
+    import http.client
+    import ssl
+
+    cli, boot, profile, ui, port = fleet
+    boot("--no-worker")
+    token = json.loads((profile / "settings.json").read_text())["admin"]
+    auth = {"Authorization": "Bearer " + token}
+
+    def query(path="/control", method="POST", headers=None, body=b'{"op":"health"}'):
+        c = http.client.HTTPConnection("127.0.0.1", ui, timeout=5)
+        try:
+            c.request(method, path, body, headers or {})
+            r = c.getresponse()
+            b = r.read()
+            assert r.getheader("Cache-Control") == "no-store"
+            assert r.getheader("X-Content-Type-Options") == "nosniff"
+            return r.status, b
+        finally:
+            c.close()
+
+    assert query()[0] == 401
+    assert query(headers=dict(auth, Origin="https://example.org"))[0] == 403
+    assert query(headers=dict(auth, Host="example.org"))[0] == 403
+    assert query(headers=auth, body=b'{"op":"health","num":NaN}')[0] == 400
+    assert query(headers=auth)[0] == 200
+    assert query("/v1", headers=auth)[0] == 404
+    assert query("/?zh", "GET", body=None)[0] == 200
+    assert query("/settings.json", "GET", body=None)[0] == 404
+    ctx = ssl.create_default_context(cafile=str(profile / "hub.pem"))
+    import socket
+
+    c = http.client.HTTPSConnection("127.0.0.1", port, timeout=5, context=ctx)
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=4) as raw:
+            c.sock = ctx.wrap_socket(raw, server_hostname="loomfleet.local")
+            c.request("GET", "/")
+            assert c.getresponse().status == 404
+    finally:
+        c.close()

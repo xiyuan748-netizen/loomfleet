@@ -10,10 +10,10 @@ requires-python = ">=3.11"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-dependencies = ["ifaddr>=0.2","defusedxml>=0.7.1", "cryptography>=45", "portalocker>=3.1"]
+dependencies = ["aiohttp>=3.12,<4", "ifaddr>=0.2","defusedxml>=0.7.1", "cryptography>=45", "portalocker>=3.1"]
 
 [project.optional-dependencies]
-rtc = ["aiortc>=1.12,<2","aiohttp>=3.12,<4"]
+rtc = ["aiortc>=1.12,<2"]
 test = ["pytest>=8"]
 
 [project.scripts]

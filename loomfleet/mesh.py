@@ -6,16 +6,12 @@ import difflib
 import hashlib
 import hmac
 import http.client
-import http.server
 import json
 import math
 import os
 import re
 import secrets
-import signal
 import socket
-import ssl
-import sys
 import tempfile
 import threading
 import time
@@ -998,174 +994,11 @@ def admin(a):
     return {"ok": True}
 
 
-class Handler(http.server.BaseHTTPRequestHandler):
-    def log_message(self, *args):
-        pass
-
-    def send(self, data, kind="application/json", code=200):
-        self.send_response(code)
-        self.send_header("Content-Type", kind)
-        self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Frame-Options", "DENY")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header(
-            "Content-Security-Policy",
-            "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'",
-        )
-        self.end_headers()
-        self.wfile.write(data)
-
-    def do_GET(self):
-        if (
-            self.server.local
-            and self.path in ("/", "/?zh", "/?en")
-            and self.headers.get("Host") == f"127.0.0.1:{UI}"
-        ):
-            self.send(
-                (
-                    HERE
-                    / (
-                        "panel.html"
-                        if self.path == "/?zh"
-                        or (
-                            self.path == "/"
-                            and self.headers.get("Accept-Language", "").startswith("zh")
-                        )
-                        else "panel-en.html"
-                    )
-                ).read_bytes(),
-                "text/html; charset=utf-8",
-            )
-        else:
-            self.send_error(404)
-
-    def do_POST(self):
-        try:
-            local = self.server.local
-            check(self.path == ("/control" if local else "/v1"), "路径错误")
-            auth = self.headers.get("Authorization", "")
-            check(auth.startswith("Bearer ") and len(auth) < 150, "需要配对")
-            if local:
-                check(self.headers.get("Host") == f"127.0.0.1:{UI}", "Invalid host")
-                check(
-                    self.headers.get("Origin") in (None, f"http://127.0.0.1:{UI}"),
-                    "Invalid origin",
-                )
-                check(hmac.compare_digest(auth[7:], conf()["admin"]), "管理密钥无效")
-            size = int(self.headers.get("Content-Length", 0))
-            check(1 <= size <= 4 * LIMIT, "消息过大")
-            a = json.loads(self.rfile.read(size))
-            with LOCK:
-                expire()
-                out = admin(a) if local else worker(a, auth[7:])
-                if a["op"] not in (
-                    "state",
-                    "health",
-                    "inspect",
-                    "history",
-                    "asset_catalog",
-                    "catalog",
-                    "diff",
-                    "download",
-                    "upload",
-                ) and (a["op"] != "poll" or out):
-                    save()
-            if isinstance(out, bytes):
-                self.send(out, "application/json")
-            else:
-                self.send(dump(out).encode())
-        except Exception as e:
-            self.send(
-                dump(
-                    {
-                        "error": str(e)[:300]
-                        if self.server.local or isinstance(e, ValueError)
-                        else "连接错误"
-                    }
-                ).encode(),
-                code=400,
-            )
-
-
-class Server(http.server.ThreadingHTTPServer):
-    daemon_threads = True
-    request_queue_size = 64
-    slots = threading.BoundedSemaphore(64)
-
-    def process_request(self, req, addr):
-        if not self.slots.acquire(False):
-            return self.shutdown_request(req)
-        super().process_request(req, addr)
-
-    def process_request_thread(self, req, addr):
-        try:
-            req.settimeout(12)
-            if not self.local:
-                req = self.ctx.wrap_socket(req, server_side=True)
-            self.finish_request(req, addr)
-        except (OSError, ssl.SSLError):
-            pass
-        finally:
-            self.shutdown_request(req)
-            self.slots.release()
-
-
 def serve(on_ready=None, on_bound=None):
-    open_db()
-    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
-    ctx.load_cert_chain(ROOT / "hub.pem", ROOT / "hub.key")
-    server = Server((os.getenv("LOOM_BIND", "0.0.0.0"), PORT), Handler)
-    server.local = False
-    server.ctx = ctx
-    servers = [server]
+    import asyncio
+    from . import server
 
-    class V6(Server):
-        address_family = socket.AF_INET6
-
-        def server_bind(self):
-            self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
-            super().server_bind()
-
-    if socket.has_ipv6 and not os.getenv("LOOM_BIND"):
-        try:
-            v6 = V6(("::", PORT), Handler)
-            v6.local = False
-            v6.ctx = ctx
-            servers.append(v6)
-        except OSError:
-            pass
-    local = Server(("127.0.0.1", UI), Handler)
-    local.local = True
-    if on_bound:
-        on_bound()
-    for s in servers + [local]:
-        threading.Thread(target=s.serve_forever, daemon=True).start()
-    if os.getenv("LOOM_SIGNAL"):
-        from . import rtc
-
-        threading.Thread(target=rtc.host, daemon=True).start()
-
-    def done(*args):
-        sys.exit()
-
-    signal.signal(signal.SIGTERM, done)
-    if on_ready:
-        on_ready()
-    print(f"Loomfleet · worker TLS {PORT} · console 127.0.0.1:{UI}", flush=True)
-    while True:
-        with LOCK:
-            expire()
-            for r in S["runs"].active():
-                if r["status"] == "merging" and not r["error"]:
-                    try:
-                        merge(r)
-                    except Exception as e:
-                        r["error"] = str(e)
-            save()
-        time.sleep(10)
+    asyncio.run(server.run(on_ready, on_bound))
 
 
 def setup():

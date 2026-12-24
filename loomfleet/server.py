@@ -1,0 +1,239 @@
+"""Independent loopback control and TLS worker listeners.
+
+No shell, file server or proxy is exposed. A slow worker cannot use the console's
+request slots. Disk-heavy work never runs on the HTTP event loop.
+"""
+
+import asyncio
+import contextlib
+import hmac
+import json
+import os
+import signal
+import socket
+import ssl
+import threading
+
+from aiohttp import web
+
+from . import mesh as m
+
+MAX_BODY = 4 * m.LIMIT
+READS = frozenset(
+    (
+        "state",
+        "health",
+        "inspect",
+        "history",
+        "catalog",
+        "asset_catalog",
+        "diff",
+        "download",
+        "upload",
+    )
+)
+HEADERS = {
+    "Cache-Control": "no-store",
+    "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Content-Security-Policy": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+}
+
+
+def response(data, status=200, kind="application/json"):
+    body = data if isinstance(data, bytes) else m.dump(data).encode()
+    return web.Response(
+        body=body, status=status, content_type=kind, charset="utf-8", headers=HEADERS
+    )
+
+
+def request(data, key, local):
+    with m.LOCK:
+        m.expire()
+        result = m.admin(data) if local else m.worker(data, key)
+        op = data["op"]
+        if op not in READS and (op != "poll" or result):
+            m.save()
+        # Snapshot mutable data before releasing the lock.
+        return result if isinstance(result, bytes) else m.dump(result).encode()
+
+
+def invalid_number(value):
+    raise ValueError("Expected finite JSON numbers.")
+
+
+def decode(raw):
+    obj = json.loads(raw.decode("utf-8"), parse_constant=invalid_number)
+    m.check(
+        isinstance(obj, dict) and isinstance(obj.get("op"), str), "Invalid request."
+    )
+    return obj
+
+
+def static_resource(req):
+    if req.raw_path not in ("/", "/?zh", "/?en"):
+        return response({"error": "Not found"}, 404)
+    zh = req.raw_path == "/?zh" or (
+        req.raw_path == "/" and req.headers.get("Accept-Language", "").startswith("zh")
+    )
+    return response(
+        (m.HERE / ("panel.html" if zh else "panel-en.html")).read_bytes(),
+        kind="text/html",
+    )
+
+
+def application(local):
+    app = web.Application(client_max_size=MAX_BODY)
+    slots = asyncio.Semaphore(12 if local else 64)
+    host = f"127.0.0.1:{m.UI}"
+    path = "/control" if local else "/v1"
+    admin = m.conf()["admin"] if local else None
+
+    async def handle(req):
+        if local:
+            if req.headers.getall("Host", []) != [host] or req.headers.getall(
+                "Origin", []
+            ) not in ([], ["http://" + host]):
+                return response({"error": "Invalid console origin"}, 403)
+            if req.method == "GET":
+                return static_resource(req)
+        if req.method != "POST" or req.raw_path != path:
+            return response({"error": "Not found"}, 404)
+        auth = req.headers.get("Authorization", "")
+        key = auth[7:]
+        if (
+            not auth.startswith("Bearer ")
+            or not key.isascii()
+            or not 1 <= len(key) <= 142
+            or (local and not hmac.compare_digest(key, admin))
+        ):
+            return response({"error": "Authorization required"}, 401)
+        if req.headers.get("Content-Encoding", "identity") != "identity":
+            return response({"error": "Unsupported body encoding"}, 415)
+        if not req.content_length or req.content_length > MAX_BODY:
+            return response({"error": "Invalid request size"}, 413)
+        if slots.locked():
+            return response({"error": "At capacity. Retry shortly."}, 503)
+        async with slots:
+            try:
+                async with asyncio.timeout(15):
+                    raw = await req.read()
+                data = decode(raw)
+                body = await asyncio.to_thread(request, data, key, local)
+                return response(body)
+            except TimeoutError:
+                return response({"error": "Request timed out"}, 408)
+            except web.HTTPException as e:
+                return response({"error": e.reason}, e.status)
+            except (
+                ValueError,
+                KeyError,
+                TypeError,
+                OSError,
+                RecursionError,
+                OverflowError,
+            ) as error:
+                detail = (
+                    str(error)[:300]
+                    if local or isinstance(error, ValueError)
+                    else "Request rejected"
+                )
+                return response({"error": detail or "Invalid request"}, 400)
+            except Exception:
+                if os.environ.get("LOOM_DEBUG"):
+                    import traceback
+
+                    traceback.print_exc()
+                return response({"error": "Request failed. Check the hub log."}, 500)
+
+    app.router.add_route("*", "/{path:.*}", handle)
+    return app
+
+
+def listener(host, port):
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    sock = socket.socket(family, socket.SOCK_STREAM)
+    try:
+        if os.name == "nt":
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        else:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        if family == socket.AF_INET6:
+            sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+        sock.bind((host, port))
+        sock.listen(128)
+        sock.setblocking(False)
+        return sock
+    except BaseException:
+        sock.close()
+        raise
+
+
+def maintain():
+    with m.LOCK:
+        m.expire()
+        for r in m.S["runs"].active():
+            if r["status"] == "merging" and not r["error"]:
+                try:
+                    m.merge(r)
+                except Exception as error:
+                    r["error"] = str(error)
+        m.save()
+
+
+async def run(on_ready, on_bound):
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    ctx.load_cert_chain(m.ROOT / "hub.pem", m.ROOT / "hub.key")
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    with contextlib.ExitStack() as stack:
+        if threading.current_thread() is threading.main_thread() and os.name != "nt":
+            for sig in (signal.SIGINT, signal.SIGTERM):
+                loop.add_signal_handler(sig, stop.set)
+                stack.callback(loop.remove_signal_handler, sig)
+        local = stack.enter_context(listener("127.0.0.1", m.UI))
+        bound = os.getenv("LOOM_BIND")
+        workers = [stack.enter_context(listener(bound or "0.0.0.0", m.PORT))]
+        if not bound and socket.has_ipv6:
+            with contextlib.suppress(OSError):
+                workers.append(stack.enter_context(listener("::", m.PORT)))
+        m.open_db()
+        stack.callback(m.DB.close)
+        if on_bound:
+            on_bound()
+        async with contextlib.AsyncExitStack() as runners:
+            for console, sockets in [(True, [local]), (False, workers)]:
+                app = application(console)
+                runner = web.AppRunner(
+                    app,
+                    access_log=None,
+                    auto_decompress=False,
+                    keepalive_timeout=8,
+                    shutdown_timeout=5,
+                    max_line_size=4096,
+                    max_field_size=8192,
+                )
+                await runner.setup()
+                runners.push_async_callback(runner.cleanup)
+                for sock in sockets:
+                    await web.SockSite(
+                        runner, sock, ssl_context=None if console else ctx
+                    ).start()
+            if os.getenv("LOOM_SIGNAL"):
+                from . import rtc
+
+                threading.Thread(target=rtc.host, daemon=True, name="signaling").start()
+            if on_ready:
+                on_ready()
+            print(
+                f"Loomfleet · worker TLS {m.PORT} · console 127.0.0.1:{m.UI}",
+                flush=True,
+            )
+            while not stop.is_set():
+                await asyncio.to_thread(maintain)
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(stop.wait(), timeout=10)
+        await asyncio.to_thread(maintain)
