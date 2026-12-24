@@ -1,0 +1,5 @@
+order_id,product,units,region
+1001,desk,3,East
+1002,lamp,,North
+1003,chair,4
+1004,monitor,1,West

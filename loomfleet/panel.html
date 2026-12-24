@@ -352,7 +352,7 @@
       <section>
         <div class="box">
           <div class="row">
-            <h2>下达任务</h2>
+            <h2>下达任务</h2><select id="preset" style="max-width:220px" onchange="usePreset(this)"><option value="">本地工具 · 无需模型</option><option value="table-audit">检查表格 · CSV / XLSX</option><option value="editorial">文档校对 · Word / TXT</option><option value="sources">整理来源 · DOI / URL</option><option value="duplicates">查找重复素材</option><option value="locales">本地化缺失键</option><option value="syntax">代码检查 · Python / JSON</option><option value="inventory">文件清单</option></select>
             <button class="ghost end" onclick="choose()">
               ＋ 选择项目文件
             </button>
@@ -386,7 +386,7 @@
             </button>
           </div>
           <p class="muted">
-            仅将选中文本和团队记忆交给节点及模型。指定设备仅约束首步，其余工作自动分派。
+            工具仅接收文件，模型还会收到团队记忆。指定设备只约束首步。
           </p>
         </div>
         <div class="box">
@@ -701,11 +701,20 @@
         ? arr.join(" · ")
         : "未选文件，仅发送任务描述和团队记忆";
     }
+    function usePreset(el) {
+      if(!el.value)return;
+      $("mode").value="recipe";
+      $("recipe").hidden=false;
+      $("recipe").value=el.value;
+      $("goal").value=el.selectedOptions[0].text;
+      el.value="";
+      choose();
+    }
     async function choose() {
-      let paths = await api("catalog");
+      let paths = await api($("mode").value=="recipe"?"asset_catalog":"catalog");
       modal(
         "授权本次输入",
-        '<p class="muted">最多 50 个 UTF-8 文本，共 1 MiB。不要选择含密钥或隐私的文件。</p><input type="text" placeholder="筛选文件名" oninput="filterFiles(this.value)"><div id="files">' +
+        '<p class="muted">模型最多 50 份文本共 1 MiB，工具可传二进制文件。请避开隐私数据。</p><input type="text" placeholder="筛选文件名" oninput="filterFiles(this.value)"><div id="files">' +
           paths
             .map(
               (p) =>

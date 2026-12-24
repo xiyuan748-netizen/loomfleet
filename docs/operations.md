@@ -26,10 +26,31 @@ A grant is bound to a worker identity, project path and expiry. Revoke on the hu
 | remote_read_file / remote_search_code | UTF-8 bytes as text with SHA-256, or literal search |
 | remote_apply_patch | Full new texts in edits, matching SHA-256 values or the string new in base. Returns a staged run ID. |
 | remote_get_diff / remote_get_logs | Staged differences and run summaries |
-| remote_run_tests | Python parsing and JSON validation only. Use a trusted recipe for project tests. |
+| remote_run_tests | Runs an explicitly granted test recipe once per proposal. Otherwise only parses Python and JSON. |
 | remote_screenshot | Existing PNG artifact up to 4 MiB. No desktop capture. |
 
 A normal agent task sees up to 50 selected UTF-8 files, each up to 256,000 bytes and 1 MiB combined. A proposal can include up to 30 text files. Each run stages changes independently. Conflicting versions block merge. File replacement is atomic per path. The entire merge is not a transaction. There is no automatic asset-level lock in Unity. Keep versioned backups.
+
+## Built-in tools
+
+Select **Local tools** in the dashboard or run the following on a hub started with `--project ./examples`. Open **Artifacts** to see the JSON report. All these tools are deterministic and do not use a model.
+
+```sh
+loomfleet run "Find incomplete rows" --recipe table-audit --files orders.csv --wait
+loomfleet run "Flag draft text" --recipe editorial --files brief.md --wait
+```
+
+| Recipe | Inputs and output |
+| --- | --- |
+| table-audit | CSV/TSV row lengths and missing values by column. XLSX stores counts per sheet, including formula cells, without evaluating formulas. |
+| editorial | UTF-8 or DOCX. Lists duplicate paragraphs, long lines and TODO markers. No semantic proofreading. |
+| sources | Text or DOCX. Groups URLs and DOI patterns by file. No network lookups. |
+| duplicates | Files of any allowed type. Lists identical SHA-256 groups. |
+| locales | JSON dictionaries. Compares top-level keys, without interpreting values. |
+| syntax | Python and JSON parse check. Marks other files skipped and fails if none can be checked. |
+| inventory | Byte size and SHA-256 for each file. |
+
+Use `--verify syntax` on a model task to withhold merge until the staged inputs plus proposed edits pass the recipe. A failed check retries, then feeds back into bounded repair. Other recipe names work too. Test exit status is the gate, not the contents of a report. On a workspace grant, specify `--test syntax` to let the worker enqueue one test per proposal through MCP. Select a test recipe only if you trust it with the granted files.
 
 ## Recipes
 

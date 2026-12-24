@@ -8,7 +8,22 @@
 
 *Console preview with example data. Early access for trusted teams. The hub is an ordinary computer you own.*
 
+## Pick a first task
+
+| Team | Try it with no model account |
+| --- | --- |
+| Operations | Audit missing values and row widths in a CSV. Count formulas and populated cells in an XLSX. |
+| Editorial | Flag repeated paragraphs and unfinished notes in Word or Markdown. |
+| Research | Collect URLs and DOI references by source document, without fetching them. |
+| Localization | Find missing top-level keys across JSON translation files. |
+| Creative production | Group duplicate assets by file hash, or run a locally configured renderer. |
+| Engineering | Parse Python and JSON before merging, or supply a trusted build recipe. |
+
+[See the seven built-in tools and their limits](docs/operations.md#built-in-tools). Bring other tools through local recipes. There is no industry-specific software requirement.
+
 ## Run the three-worker demo
+
+Prefer a menu? Download the [source ZIP](https://github.com/xiyuan748-netizen/loomfleet/archive/refs/heads/main.zip), extract it and open **Start.cmd** on Windows, **Start.command** on macOS or run `python3 start.py` on Linux. Choose **4**. This requires Python 3.11+ with venv and internet access for the initial dependency install. If a launch script is blocked, run `python3 start.py` from the extracted directory.
 
 Python 3.11+ on macOS, Linux or Windows. With [uv](https://docs.astral.sh/uv/):
 
@@ -86,3 +101,5 @@ python -c "from loomfleet.demo import demo; demo(30)"
 
 The scale check exercises 30 processes on one host. It does not measure 30 physical machines, model throughput or internet latency. Pull requests that include a minimal reproducer and tests are especially useful. [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)
 
+
+[Verification notes](docs/verification.md) · [Inactive CI templates](docs/ci/)

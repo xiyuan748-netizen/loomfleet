@@ -36,6 +36,7 @@ def main():
     sub.add_parser("drop").add_argument("grant")
     g = sub.add_parser("grant")
     g.add_argument("node")
+    g.add_argument("--test")
     g.add_argument("--files", nargs="*", default=[])
     g.add_argument("--write", nargs="*", default=[])
     g.add_argument("--resources", nargs="*", default=[])
@@ -51,6 +52,7 @@ def main():
     a.add_argument("--target", default="")
     a.add_argument("--engine", default="auto")
     a.add_argument("--recipe")
+    a.add_argument("--verify")
     a.add_argument("--clone", action="store_true")
     a.add_argument("--wait", action="store_true")
     for cmd in ("backup", "restore", "standby"):
@@ -109,7 +111,8 @@ def main():
                 node.enroll(node.settings())
                 print("Enrolled")
                 return
-        print("Node directory:", node.folder(), flush=True)
+        if not os.getenv("LOOM_DEMO"):
+            print("Node directory:", node.folder(), flush=True)
         node.loop()
     elif cmd == "mcp":
         from .mcp import serve

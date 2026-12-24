@@ -30,6 +30,7 @@ def demo(n=3, rtc=False):
             os.environ,
             LOOM_HOME=str(base / "hub"),
             LOOM_BIND="127.0.0.1",
+            LOOM_DEMO="1",
             LOOM_PORT=str(port),
             LOOM_UI=str(ui),
             LOOM_RELAY_PORT=str(relay),

@@ -6,6 +6,14 @@
 
 ![工作台示例数据](docs/console.png)
 
+## 不写代码也能先试
+
+下载[源码包](https://github.com/xiyuan748-netizen/loomfleet/archive/refs/heads/main.zip)，解压。Windows 打开 Start.cmd，macOS 打开 Start.command，Linux 执行 `python3 start.py`。需要 Python 3.11+ 和 venv，首次安装依赖需要联网。选 4 运行演示，选 1 打开总控。
+
+想检查实际数据，可把项目切到源码中的 examples 文件夹，在「本地工具」选择「检查表格」，勾选 orders.csv，提交后在交付目录查看报告。第 3 条记录缺一列，另外一条记录缺销量。可换成自己的非敏感样例。
+
+内置七个工具可做 CSV 数据质量检查和 Excel 结构统计、Word 文档初检、研究资料链接索引、素材查重、翻译键对照、代码语法检查及文件清单。专业软件通过固定命令接入。表格工具不计算公式，文档工具不判断事实真伪。
+
 ## 先用一台电脑体验
 
 支持 Python 3.11 及以上。已安装 uv 时可运行以下命令。

@@ -29,6 +29,7 @@ ADMIN = {
             "files": {"type": "array", "items": STR},
             "mode": {"enum": ["team", "single", "report", "recipe", "probe"]},
             "recipe": STR,
+            "verify": STR,
             "engine": STR,
             "target": STR,
         },
@@ -60,7 +61,7 @@ def serve(grant):
                         dict(
                             name=k,
                             description={
-                                "remote_run_tests": "Parse Python and JSON in staged changes. Does not run project commands.",
+                                "remote_run_tests": "Run the owner-approved test recipe, or parse Python and JSON when none is approved.",
                                 "remote_apply_patch": "Stage full replacement texts with prior sha256 or new. Owner merges.",
                                 "remote_screenshot": "Read a previously rendered PNG artifact.",
                                 "mesh_submit": "Dispatch to trusted devices. Files and memory may be sent to cloud models.",

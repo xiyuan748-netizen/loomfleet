@@ -107,7 +107,10 @@ async def host_session():
             try:
                 token, body = payload.split(".", 1)
                 cfg = m.S.get("rtc_keys", {}).get(token)
-                if not cfg:
+                if not cfg or (
+                    not cfg.get("node")
+                    and m.S["tickets"].get(cfg["ticket"], 0) <= m.now()
+                ):
                     return
                 cipher = Fernet(cfg["key"])
                 req = read(cipher, body)

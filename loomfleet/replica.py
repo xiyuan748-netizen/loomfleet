@@ -63,7 +63,7 @@ def snapshot(path, key):
                         put(f, f.relative_to(m.ROOT).as_posix())
             root = Path(state["project"])
             m.check(
-                key.resolve().is_relative_to(root) == False
+                not key.resolve().is_relative_to(root)
                 and not path.resolve().is_relative_to(root),
                 "keep backups outside project",
             )
@@ -96,7 +96,7 @@ def restore(path, key):
             r.update(root=m.S["project"], auto=False)
             if r["status"] == "merging":
                 r["status"] = "ready"
-    for j in m.S["jobs"].values():
+    for j in list(m.S["jobs"].values()):
         if j["status"] == "busy":
             m.retry(j, "restored checkpoint")
     m.save()

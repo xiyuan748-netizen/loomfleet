@@ -21,12 +21,13 @@ import threading
 import time
 from pathlib import Path
 
+from . import workspace as ws
+
 os.umask(0o077)
 ROOT = Path(os.environ.get("LOOM_HOME", Path.home() / ".loomfleet")).resolve()
 HERE = Path(__file__).resolve().parent
 ROOT.mkdir(parents=True, exist_ok=True)
 CFG = ROOT / "settings.json"
-from . import workspace as ws
 
 LOCK = threading.RLock()
 PORT = int(os.getenv("LOOM_PORT", "48336"))
@@ -359,6 +360,7 @@ def start(a):
         created=now(),
         engine=engine,
         auto=S["auto"],
+        verify=a.get("verify"),
         target=target,
         files=list(files),
         round=0,
@@ -367,6 +369,11 @@ def start(a):
         parts=[],
         memory=S["memory"],
     )
+    if r["verify"]:
+        check(
+            mode in ("team", "single") and ws.names([r["verify"]]),
+            "verification requires team or single",
+        )
     if mode == "recipe":
         ws.prepare(r, a)
         r["auto"] = False
@@ -406,16 +413,30 @@ def stop(r, reason):
 
 def retry(j, err):
     j.update(error=str(err)[:600], until=0, lease="")
+    j.pop("uploaded", None)
     if j["attempt"] >= 3:
         j["status"] = "failed"
-        stop(S["runs"][j["run"]], j["error"])
+        r = S["runs"][j["run"]]
+        if (
+            j["kind"] == "recipe"
+            and r.get("verify")
+            and r["mode"] != "proposal"
+            and r["round"] < 2
+        ):
+            j["status"] = "done"
+            r.update(
+                feedback="Verification failed: " + j["error"], round=r["round"] + 1
+            )
+            schedule(r, "repair", "Repair failed verification")
+        else:
+            stop(r, j["error"])
     else:
         j.update(status="queue", after=now() + j["attempt"] * 3)
         event("重新派单 · " + j["error"][:110])
 
 
 def expire():
-    for j in S["jobs"].values():
+    for j in list(S["jobs"].values()):
         if j["status"] == "busy" and j["until"] < now():
             retry(j, "节点失联，租约过期")
     day = time.strftime("%Y%m%d")
@@ -579,6 +600,9 @@ def complete(j, raw):
     edits = x.get("edits", {})
     if kind == "recipe":
         ws.finish(r, j, x)
+        if r.get("verify"):
+            r["status"] = "ready" if loadfiles(r, "edits") else "done"
+            r["summary"] = r["review"] + " · " + r["summary"]
     elif kind == "plan":
         tasks = x["tasks"]
         check(
@@ -590,7 +614,10 @@ def complete(j, raw):
         for t in tasks:
             work = schedule(r, "work", t)
             skill = re.match(r"^@([a-zA-Z0-9_-]+) ", t)
-            if skill:
+            if skill and any(
+                skill.group(1) in n.get("skills", []) and not n.get("revoked")
+                for n in S["nodes"].values()
+            ):
                 work["skill"] = skill.group(1)
     elif kind == "probe":
         check(x.get("digest") == sha(prompt(r, j).encode()), "回传指纹不一致")
@@ -636,6 +663,9 @@ def complete(j, raw):
             else:
                 r.update(feedback=summary, round=r["round"] + 1)
                 schedule(r, "repair", "按复核意见修正交付")
+        elif r.get("verify"):
+            ws.stage_test(r, r["verify"])
+            r["review"] = summary
         else:
             r.update(
                 summary=summary, status="ready" if loadfiles(r, "edits") else "done"
@@ -737,7 +767,7 @@ def state():
             for r in reversed(list(S["runs"].values())[-100:])
         ],
         jobs=[
-            {k: v for k, v in j.items() if k != "lease"}
+            {k: v for k, v in j.items() if k not in ("lease", "uploaded")}
             for j in list(S["jobs"].values())[-400:]
         ],
         events=S["events"],
@@ -765,6 +795,10 @@ def admin(a):
     if op == "drop":
         S.setdefault("grants", {}).pop(a["grant"], None)
         return {"ok": True}
+    if op == "asset_catalog":
+        from itertools import islice
+
+        return list(islice(ws.project_files(S["project"]), 2500))
     if op == "catalog":
         return catalog(S["project"])
     if op == "pair":
@@ -777,6 +811,7 @@ def admin(a):
             root.is_dir()
             and root not in (Path.home(), Path(root.anchor), ROOT)
             and ROOT not in root.parents
+            and root not in ROOT.parents
             or root == ROOT / "Project",
             "请选择具体项目目录",
         )
@@ -811,7 +846,7 @@ def admin(a):
             }
             n["revoked"] = True
             event("已撤销 " + n["name"])
-            for j in S["jobs"].values():
+            for j in list(S["jobs"].values()):
                 if j["node"] == a["id"] and j["status"] == "busy":
                     retry(j, "设备已撤销")
         else:

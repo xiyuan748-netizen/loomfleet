@@ -352,7 +352,7 @@
       <section>
         <div class="box">
           <div class="row">
-            <h2>New task</h2>
+            <h2>New task</h2><select id="preset" style="max-width:220px" onchange="usePreset(this)"><option value="">Local tools · no model</option><option value="table-audit">Audit CSV / XLSX</option><option value="editorial">Check Word / text</option><option value="sources">Index DOI / URL</option><option value="duplicates">Find duplicate assets</option><option value="locales">Compare translations</option><option value="syntax">Check Python / JSON</option><option value="inventory">File inventory</option></select>
             <button class="ghost end" onclick="choose()">＋ Add files</button>
           </div>
           <div class="muted" id="path"></div>
@@ -384,7 +384,7 @@
             </button>
           </div>
           <p class="muted">
-            Workers receive selected inputs and shared notes. Pinning applies only to the first step.
+            Tools receive files. Models also see shared notes. Pinning applies only to the first step.
           </p>
         </div>
         <div class="box">
@@ -703,11 +703,20 @@
         ? arr.join(" · ")
         : "No files selected. Only the brief and shared notes will be sent.";
     }
+    function usePreset(el) {
+      if(!el.value)return;
+      $("mode").value="recipe";
+      $("recipe").hidden=false;
+      $("recipe").value=el.value;
+      $("goal").value=el.selectedOptions[0].text;
+      el.value="";
+      choose();
+    }
     async function choose() {
-      let paths = await api("catalog");
+      let paths = await api($("mode").value=="recipe"?"asset_catalog":"catalog");
       modal(
         "Select inputs",
-        '<p class="muted">Up to 50 UTF-8 files, 1 MiB total. Keep private files out.</p><input type="text" placeholder="Filter paths" oninput="filterFiles(this.value)"><div id="files">' +
+        '<p class="muted">Models accept up to 50 text files, 1 MiB total. Tools also accept binary files. Keep private data out.</p><input type="text" placeholder="Filter paths" oninput="filterFiles(this.value)"><div id="files">' +
           paths
             .map(
               (p) =>

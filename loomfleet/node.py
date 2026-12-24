@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 
 from . import mesh as m
+from . import recipes
 from . import workspace as ws
 
 
@@ -66,7 +67,7 @@ def info():
         load=round(os.getloadavg()[0] / (os.cpu_count() or 1), 2)
         if hasattr(os, "getloadavg")
         else 0,
-        recipes=["inventory", *tools.get("recipes", {})],
+        recipes=[*recipes.BUILTINS, *tools.get("recipes", {})],
         skills=list(tools.get("skills", {})),
         apps=[k for k in ("blender", "unity", "git") if shutil.which(k)],
     )
@@ -169,16 +170,8 @@ def recipe(j, call, tmp, stop):
     out.mkdir()
     ws.materialize(incoming, j["manifest"], fetch)
     name = j["prompt"]
-    if name == "inventory":
-        results = {
-            k: [v.stat().st_size, m.sha(v.read_bytes())]
-            if v.stat().st_size < 32 * m.LIMIT
-            else [v.stat().st_size, "large"]
-            for k in j["manifest"]
-            for v in [incoming / k]
-        }
-        (out / "inventory.json").write_text(m.dump(results))
-        log = f"Verified {len(results)} files"
+    if name in recipes.BUILTINS:
+        log = recipes.run(name, j["manifest"], incoming, out)
     else:
         cfg = opts["recipes"][name]
         log = run_process(

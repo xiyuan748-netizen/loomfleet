@@ -234,6 +234,7 @@ def grant(a):
         expires=m.now() + min(86400, int(a.get("ttl", 3600))),
         runs=[],
         resources=a.get("resources", []),
+        test=a.get("test"),
     )
     return {"grant": grant_id}
 
@@ -324,6 +325,14 @@ def access(a, node):
                 b"".join(block(d).read_bytes() for d in ds)
             ).decode()
         }
+    if tool == "remote_run_tests" and g.get("test"):
+        m.check(
+            rid in g["runs"] and r["status"] == "ready" and not r.get("verify"),
+            "only one test request per fresh proposal",
+        )
+        stage_test(r, g["test"])
+        r.update(review="MCP proposal", verify=g["test"], status="working")
+        return {"queued": rid, "recipe": g["test"]}
     if tool == "remote_run_tests":
         files = m.loadfiles(r, "base")
         files.update(m.loadfiles(r, "edits"))
@@ -341,3 +350,16 @@ def access(a, node):
             "skipped": sorted(set(files) - set(checked)),
         }
     raise ValueError("unknown workspace operation")
+
+
+def stage_test(r, name):
+    m.check(names([name]), "invalid test name")
+    snapshot = m.loadfiles(r, "base")
+    snapshot.update(m.loadfiles(r, "edits"))
+    stage = m.folder(r) / ("check-" + m.uid())
+    stage.mkdir()
+    for p, body in snapshot.items():
+        m.atomic(m.safe(stage, p), body)
+    m.storefiles(r, "manifest", pack(stage, snapshot))
+    r["recipe"] = name
+    m.schedule(r, "recipe", "Verify staged files", engine="builtin")

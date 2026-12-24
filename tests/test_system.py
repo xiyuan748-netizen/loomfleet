@@ -157,3 +157,18 @@ def test_backup(hub, tmp_path, monkeypatch):
     m.open_db()
     assert not m.S["auto"]
     assert m.S["project"] == str(new / "Project")
+
+
+def test_verification_gate(hub):
+    m = hub
+    m.S["auto"] = True
+    r = m.S["runs"][m.start(dict(mode="single", goal="generate", verify="syntax"))]
+    m.complete(m.jobs(r)[0], '{"summary":"draft","edits":{"ok.json":"{}"}}')
+    m.complete(m.jobs(r)[-1], '{"ok":true,"summary":"approved"}')
+    f = Path(r["root"]) / "ok.json"
+    assert not f.exists() and r["status"] == "working"
+    j = m.jobs(r)[-1]
+    assert j["kind"] == "recipe" and "ok.json" in m.loadfiles(r, "manifest")
+    j.update(lease=m.uid(), attempt=1)
+    m.complete(j, '{"manifest":{},"summary":"passed"}')
+    assert f.read_text() == "{}" and r["status"] == "done"
