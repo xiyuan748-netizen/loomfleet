@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.2 · 2026-12-24 · Preview
+
+- Keep connection checks available while the user returns the Android response. Show address discovery results for both endpoints and the handshake wait, with a separate confirmation on the phone.
+- [Pair an Android phone](docs/phone.md) with two offline QR codes, or use a separate HTTPS browser page. Choose the files, workers and duration on the hub. Allow models or existing-task controls separately. Project changes await desktop review.
+- Keep workers on the LAN while the phone uses a different approved route. Direct mode uses a bundled WebRTC helper and an optional operator-selected STUN server. No automatic relay fallback. Phone HTTPS has independent binding, source ranges and an offline `phone-check`.
+- Adjust [15 hub policies](docs/operations.md#permissions-and-limits), including grant duration, input sizes, device counts, dispatch and queue defaults. Permanent MCP grants and open-ended phone sessions require explicit approval. Agent runtime can be unlimited on an individual worker. New console tasks inherit the exact queue policy unless overridden.
+- Keep the display and system awake while a hub or worker runs on macOS. Each Mac can opt out with `loomfleet awake off`.
+- Upgrade with the same profile. Review worker permissions and pair phones again after restarting. This preview consolidates the intervening local builds since 0.3.1.
+
 ## 0.3.1 · 2026-12-24 · Preview
 
 - Invite 2–64 workers in a single download. Extract the ZIP on the hub and give each owner one numbered JSON file. The single-invitation flow is still available.

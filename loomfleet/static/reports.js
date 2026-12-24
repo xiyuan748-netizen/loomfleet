@@ -326,7 +326,7 @@ function reportBody(r) {
   return `<div class="run-summary">
  <div class="between">${chip(r)}<code>${h(r.id)}</code></div>
  <h3>${h(goals(r))}</h3><p>${h([kind, timestamp(r.created), fmt(files.length) + t(files.length === 1 ? " file" : " files", " 个文件")].join(" · "))}</p>
- </div>${maybe(r.error, hint(r.error, "warn"))}
+ </div>${maybe(r.phone, hint(t("Sent from phone · ", "手机派发 · ") + r.phone))}${maybe(r.error, hint(r.error, "warn"))}
  ${maybe(r.status === "ready", hint(t("Review the diff before writing to your project.", "请先查看差异，确认后才会写入项目。")))}
  ${maybe(summary, `<section><h3>${t("Summary", "结论")}</h3><p class="prose">${h(summary)}</p></section>`)}
  ${
@@ -352,6 +352,12 @@ function controls(r) {
   const finished = r.status === "done";
   const stuck = r.status === "merging" && r.error;
   return [
+    maybe(
+      r.status === "working",
+      r.held
+        ? b(t("Resume task", "恢复任务"), "resume-task", "run", "primary")
+        : b(t("Pause task", "暂停任务"), "pause-task", "pause"),
+    ),
     maybe(
       ["working", "ready"].includes(r.status),
       b(t("Cancel task", "取消任务"), "cancel", "x", "text-danger"),
@@ -408,6 +414,7 @@ export async function refreshDetail(force = false) {
   if (ctx.run !== id || !$("#sheet").open || q !== request) return;
   const stamp = JSON.stringify([
     r.status,
+    r.held,
     r.error,
     r.jobs.map((j) => [j.status, j.reason, j.node, j.attempt]),
   ]);
@@ -447,6 +454,28 @@ on("again", async (id) => {
   await detail(next);
   await ctx.refresh();
 });
+for (const [key, held] of [
+  ["resume-task", false],
+  ["pause-task", true],
+]) {
+  on(key, async (id) => {
+    if (
+      held &&
+      !(await confirmDialog(
+        t("Pause this task?", "暂停此任务？"),
+        t(
+          "Only future assignments will wait. Running steps and queue deadlines continue.",
+          "后续步骤将暂停派发。正在执行的步骤会继续，排队期限保持不变。",
+        ),
+        t("Pause task", "暂停任务"),
+      ))
+    )
+      return;
+    await api("hold", { id, held });
+    await refreshDetail(true);
+    await ctx.refresh();
+  });
+}
 const choices = {
   cancel: [
     t("Cancel this task?", "取消此任务？"),

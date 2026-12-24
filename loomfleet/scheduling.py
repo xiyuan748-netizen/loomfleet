@@ -5,7 +5,7 @@ from . import budget
 ONLINE_FOR = 30
 
 
-def eligible_engine(job, node, state=None):
+def eligible_engine(job, node, state=None, allowed=None):
     available = node.get("engines", ())
     choices = (
         [k for k in available if k not in ("builtin", "auto")]
@@ -15,11 +15,20 @@ def eligible_engine(job, node, state=None):
     matches = [
         name
         for name in choices
-        if name in available and (state is None or budget.allowed(state, name, node))
+        if name in available
+        and (allowed is None or name in allowed)
+        and (state is None or budget.allowed(state, name, node))
     ]
     if len(matches) > 1 and job["attempt"] and matches[0] == job.get("used"):
         return matches[1]
     return matches[0] if matches else None
+
+
+def assignment_engine(job, run, uid, node, state=None):
+    allowed = None
+    if "phone_engines" in run and job["engine"] != "builtin":
+        allowed = run["phone_engines"].get(uid, ())
+    return eligible_engine(job, node, state, allowed)
 
 
 def requirement(job, run):
@@ -29,7 +38,7 @@ def requirement(job, run):
 
 
 def matches(job, run, uid, node, state=None):
-    if node.get("revoked") or node.get("paused"):
+    if run.get("held") or node.get("revoked") or node.get("paused"):
         return False
     if job["target"] and job["target"] != uid:
         return False
@@ -39,13 +48,15 @@ def matches(job, run, uid, node, state=None):
         return False
     if job.get("skill") and job["skill"] not in node.get("skills", []):
         return False
-    return eligible_engine(job, node, state) is not None
+    return assignment_engine(job, run, uid, node, state) is not None
 
 
 def reason(job, run, state, t, busy):
     """Explain the first unsatisfied condition. Never change a job from a read path."""
     if job["status"] != "queue":
         return None
+    if run.get("held"):
+        return "task_paused"
     if state["paused"]:
         return "fleet_paused"
     if job.get("after", 0) > t:
@@ -75,7 +86,8 @@ def reason(job, run, state, t, busy):
         if job.get("skill"):
             return "missing_skill"
         return "missing_model"
-    if all(k in busy for k in compatible):
+    ceiling = state.get("limits", {}).get("parallel", 0)
+    if (ceiling and len(busy) >= ceiling) or all(k in busy for k in compatible):
         return "busy"
     return "dispatching"
 

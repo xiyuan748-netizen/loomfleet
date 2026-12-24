@@ -41,6 +41,7 @@ import {
   budgetCard,
 } from "./forms.js";
 import { detail, refreshDetail } from "./reports.js";
+import "./pair-phone.js";
 
 const labels = {
   home: t("Overview", "工作台"),
@@ -134,7 +135,15 @@ function home() {
       return `<button type="button" class="quick" data-do="create" data-key="${name}">${boxIcon(i, ["teal", "indigo", "orange"][index])}<span class="row-copy"><b>${label}</b><small>${info}</small></span>${icon("up", 17)}</button>`;
     })
     .join("");
-  return `${title(labels.home, t("Coordinate work across your computers.", "在一处派发任务、查看进度和验收交付。"), createTask())}${paused}
+  const phone = button(
+    b.mobile
+      ? t("Phone access on", "手机控制已开启")
+      : t("Phone control", "手机控制"),
+    "phone",
+    "phone",
+    b.mobile ? "phone-on" : "",
+  );
+  return `${title(labels.home, t("Coordinate work across your computers.", "在一处派发任务、查看进度和验收交付。"), phone + createTask())}${paused}
  <div class="metrics">
  ${metric(t("Online workers", "在线设备"), fmt(online.length), "devices", "teal", "nav", "devices", " / " + fmt(nodes.length))}
  ${metric(t("In progress", "进行中"), fmt(active), "pulse", "indigo", "filter", "working")}

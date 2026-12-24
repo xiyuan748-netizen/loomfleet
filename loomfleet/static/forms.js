@@ -11,6 +11,7 @@ import {
   confirmDialog,
   ctx,
   dialog,
+  displayPolicy,
   field,
   fmt,
   goals,
@@ -59,6 +60,7 @@ async function selectFiles(
   { assets = false, match = null } = {},
 ) {
   const items = await api(assets ? "asset_catalog" : "catalog");
+  const ceiling = ctx.board.limits.files;
   const selected = new Set(before.filter((name) => items.includes(name)));
   dialog(
     t("Choose files", "选择文件"),
@@ -66,7 +68,7 @@ async function selectFiles(
  <div class="filters plain"><label class="search">${icon("search")}<input id="file-query" autofocus type="search" aria-label="${t("Filter files", "搜索文件")}" placeholder="${t("Search by filename or extension", "按文件名或后缀搜索")}"></label>${maybe(match, check("", t("Compatible only", "仅适用文件"), true, 'id="compatible"'))}</div>
  <div class="between"> <span id="count" aria-live="polite"></span><div class="actions"><button type="button" class="quiet" id="select-shown">${t("Select shown", "全选当前列表")}</button><button type="button" class="quiet" id="clear-files">${t("Clear", "清空")}</button></div></div>
  <div class="file-list" id="files"></div>
- ${maybe(items.length === 2500, hint(t("Showing the first 2,500 entries. Choose a smaller project folder to find others.", "仅显示前 2,500 项。如未找到，请选择更小的项目目录。")))}
+ ${maybe(ctx.board.limits.catalog && items.length === ctx.board.limits.catalog, hint(t("Catalog limit reached. Adjust it in Settings.", "达到列表上限，可到设置中调整。")))}
  <p class="subtext">${t("Hidden items, protected formats and .loomignore matches stay excluded.", "已排除隐藏项、受保护格式及 .loomignore 指定的路径。")}</p>`,
     cancel() +
       `<button id="use-files" class="btn primary">${t("Use selection", "使用所选文件")}</button>`,
@@ -105,9 +107,16 @@ async function selectFiles(
     render();
   };
   $("#select-shown").onclick = () => {
-    if (!assets && new Set([...visible, ...selected]).size > 50) {
+    if (
+      !assets &&
+      ceiling &&
+      new Set([...visible, ...selected]).size > ceiling
+    ) {
       notify(
-        t("Select up to 50 text files.", "最多选择 50 个文本文件。"),
+        t(
+          `Select up to ${ceiling} text files.`,
+          `最多选择 ${ceiling} 个文本文件。`,
+        ),
         true,
       );
       return;
@@ -116,9 +125,12 @@ async function selectFiles(
     render();
   };
   $("#use-files").onclick = () => {
-    if (!assets && selected.size > 50) {
+    if (!assets && ceiling && selected.size > ceiling) {
       notify(
-        t("Select up to 50 text files.", "最多选择 50 个文本文件。"),
+        t(
+          `Select up to ${ceiling} text files.`,
+          `最多选择 ${ceiling} 个文本文件。`,
+        ),
         true,
       );
       return;
@@ -134,6 +146,12 @@ export async function create(key = "") {
   const mode = key === "probe" ? "probe" : "recipe";
   const b = ctx.board;
   const engines = enabledEngines();
+  const seconds = b.limits.queue_seconds;
+  const queueLabel = !seconds
+    ? t("No deadline", "不设排队时限")
+    : seconds % 3600
+      ? fmt(seconds) + t(" s", " 秒")
+      : fmt(seconds / 3600) + t(" h", " 小时");
   const form = `<form id="task-form" class="form">
  ${folderNote()}
  ${field(t("Task type", "任务类型"), "mode", `<select id="mode">${["recipe", "team", "report", "single", "probe"].map((k) => option(k, modes[k], mode === k)).join("")}</select>`)}
@@ -175,7 +193,7 @@ export async function create(key = "") {
    .map(([id]) => check(id, nodeName(id)))
    .join("")}</div>
  <small>${t("Leave empty to use any eligible worker.", "留空即允许所有匹配设备。")}</small></fieldset>
- ${field(t("Maximum queue time per step", "每一步最长排队时间"), "timeout", `<select id="timeout">${[1, 6, 24, 72, 168].map((n) => option(n, n + t(" hours", " 小时"), n === 24)).join("")}</select>`)}
+ ${field(t("Maximum queue time per step", "每一步最长排队时间"), "timeout", `<select id="timeout">${option("", t("Hub default · ", "跟随总控 · ") + queueLabel, true)}${[1, 6, 24, 72, 168].map((n) => option(n, n + t(n === 1 ? " hour" : " hours", " 小时"))).join("")}${option(0, t("No deadline", "不设排队时限"))}</select>`)}
  <div id="clone-area">${check("", t("Send a filtered copy of this entire project", "发送经过过滤的整个项目副本"), false, 'id="clone"')}</div>
  </div></details>
  ${maybe(b.paused, hint(t("Dispatch is paused. This task will wait.", "派单已暂停，此任务将进入队列。"), "warn"))}
@@ -355,8 +373,10 @@ export async function create(key = "") {
       files: input,
       target,
       workers,
-      queue_timeout: Number($("#timeout").value) * 3600,
     };
+    // Omit this field unless the operator overrides the hub policy for this task.
+    if ($("#timeout").value !== "")
+      payload.queue_timeout = Number($("#timeout").value) * 3600;
     if (mode === "recipe") {
       payload.recipe = tool;
       payload.clone = full;
@@ -421,7 +441,7 @@ function workerCard([id, n]) {
   const status = workerStates[workerState(n)];
   return `<section class="card worker-card"><div class="between"><span class="live ${n.online && !n.paused ? "" : "off"}"><i></i>${status}</span>${maybe(id === ctx.board.local, tag(t("Hub", "总控")))}${maybe(n.invitation, `<code class="worker-code" title="${t("Invitation reference", "邀请编号")}">${h(n.invitation)}</code>`)}</div>
  <div class="line">${boxIcon("devices", n.online ? "indigo" : "muted")}<div class="row-copy"><h2 title="${h(nodeName(id))}">${h(n.name)}</h2><small>${h([osName(n), n.arch, n.cpu ? n.cpu + t(" cores", " 核") : ""].filter(Boolean).join(" · ") || "—")}</small></div></div>
- <div class="tags">${engines.map(tag).join("") || tag(t("Local tools only", "仅本地工具"))}${tag((n.recipes?.length || 0) + t(" tools", " 个工具"))}</div>
+ <div class="tags">${engines.map(tag).join("") || tag(t("Local tools only", "仅本地工具"))}${tag((n.recipes?.length || 0) + t(" tools", " 个工具"))}${maybe(displayPolicy(n), tag(displayPolicy(n)))}</div>
  <div class="between"><small>${h(timestamp(n.last, true))}</small>${button(t("Manage", "管理"), "worker", "settings", "small", id, `aria-label="${h(t("Manage ", "管理 ") + nodeName(id))}"`)}</div>
  </section>`;
 }
@@ -518,6 +538,14 @@ on("worker", (id) => {
       [n.os === "Darwin" ? "macOS" : n.os, n.arch].filter(Boolean).join(" · "),
     ],
     [t("Version", "版本"), n.version],
+    ...(n.os === "Darwin" && n.online
+      ? [
+          [
+            t("Mac display", "Mac 屏幕"),
+            displayPolicy(n) || t("Not reported", "未上报"),
+          ],
+        ]
+      : []),
     [t("Last contact", "最近连接"), timestamp(n.last)],
     [
       t("Agents", "Agent"),
@@ -580,7 +608,7 @@ on("grants", async () => {
         g,
       ) => `<div class="grant"><div><b>${h(nodeName(g.node))}</b> · <code>${h(g.id)}</code>
  <p>${g.files} ${t("read", "可读")} · ${g.write} ${t("propose edits", "可提议修改")} · ${g.resources} ${t("results", "份结果")}</p>
- <small>${t("Expires ", "失效时间 ")}${timestamp(g.expires)}</small></div>${button(t("Revoke", "撤销"), "drop", "x", "small text-danger", g.id)}</div>`,
+ <small>${g.expires === null ? t("Until revoked", "长期有效，直至撤销") : t("Expires ", "失效时间 ") + timestamp(g.expires)}</small></div>${button(t("Revoke", "撤销"), "drop", "x", "small text-danger", g.id)}</div>`,
     )
     .join("");
   dialog(
@@ -612,9 +640,34 @@ on("grant", (id) => {
     (r) =>
       !r.other_project && !r.sample && ["ready", "done"].includes(r.status),
   );
+  const maximum = ctx.board.limits.grant_hours;
   const body = `<form class="form" id="grant-form">
  ${field(t("Worker", "授权设备"), "grantee", `<select id="grantee" required>${nodeOptions()}</select>`)}
- ${field(t("Expires in", "有效期"), "duration", `<select id="duration">${[15, 60, 240, 1440].map((n) => option(n, n + t(" minutes", " 分钟"), n === 60)).join("")}</select>`)}
+ ${field(
+   t("Expires in", "有效期"),
+   "duration",
+   `<select id="duration">${[15, 60, 240, 1440, 10080, 43200]
+     .filter((n) => !maximum || n <= maximum * 60)
+     .map((n) =>
+       option(
+         n,
+         n >= 1440
+           ? n / 1440 + t(" day(s)", " 天")
+           : n + t(" minutes", " 分钟"),
+         n === 60,
+       ),
+     )
+     .join(
+       "",
+     )}${option("custom", t("Custom minutes", "自定义分钟数"))}${maximum ? "" : option("permanent", t("Until revoked", "永久，直至撤销"))}</select>`,
+   maximum
+     ? t(
+         `Up to ${maximum} h. Change this in Settings → Permissions & limits.`,
+         `最长 ${maximum} 小时，可在「设置 → 权限与限制」调整。`,
+       )
+     : "",
+ )}
+ <div id="custom-grant" hidden>${field(t("Minutes", "分钟"), "grant-minutes", `<input type="number" id="grant-minutes" min="1" max="${(maximum || 50000000) * 60}" required disabled value="60">`)}</div>
  <div class="between"><h3>${t("Text files", "文本文件")}</h3>${button(t("Choose files", "选择文件"), "grant-pick", "plus", "small")}</div>
  <div id="grant-files"></div>${check("", t("Allow proposed edits to selected files", "允许对所选文件提出修改建议"), false, 'id="grant-write"')}
  ${maybe(latest.length, `<fieldset><legend>${t("Share recent results and diffs", "共享近期结果与差异")}</legend><div class="choices" id="grant-results">${latest.map((r) => check(r.id, goals(r))).join("")}</div></fieldset>`)}
@@ -625,6 +678,10 @@ on("grant", (id) => {
     cancel() + submit(t("Create grant", "生成授权"), "grant-form", "lock"),
   );
   if (id) $("#grantee").value = id;
+  $("#duration").onchange = () => {
+    $("#custom-grant").hidden = $("#grant-minutes").disabled =
+      $("#duration").value !== "custom";
+  };
   on("grant-pick", () =>
     selectFiles(files, (selected) => {
       files = selected;
@@ -636,12 +693,31 @@ on("grant", (id) => {
     const resources = all("#grant-results input:checked").map((el) => el.value);
     if (!(files.length || resources.length))
       throw new Error(t("Choose files or results.", "请选择文件或结果。"));
+    const duration = $("#duration").value;
+    const permanent = duration === "permanent";
+    const ttl =
+      Number(duration === "custom" ? $("#grant-minutes").value : duration) * 60;
+    const node = $("#grantee").value;
+    if (
+      permanent &&
+      !(await confirmDialog(
+        t("Grant access until revoked?", "确认永久授权？"),
+        nodeName(node) +
+          " · " +
+          t(
+            "Access includes future changes to the selected files and survives hub restarts. Revoke it under Active grants.",
+            "将持续允许读取所选文件的后续变更，重启总控后仍有效。可在「有效授权」撤销。",
+          ),
+        t("Grant access", "确认授权"),
+      ))
+    )
+      return;
     const result = await api("grant", {
-      node: $("#grantee").value,
+      node,
       files,
       write: $("#grant-write").checked ? files : [],
       resources,
-      ttl: Number($("#duration").value) * 60,
+      ...(permanent ? { permanent: true } : { ttl }),
     });
     dialog(
       t("Access granted", "授权已创建"),
@@ -678,6 +754,8 @@ export async function preferences(title) {
  </div>
  <div class="stack">
  ${budgetCard(b.budget)}
+ <section class="card padded form"><h2>${t("Permissions & limits", "权限与限制")}</h2><p>${t("Choose grant lifetimes, file sizes, device limits and queue behavior.", "设置授权时长、文件大小、设备数量、并发和排队规则。")}</p>
+ ${button(t("Adjust limits", "调整限制"), "edit-limits", "lock")}</section>
  <section class="card padded form"><h2>${t("System checks", "系统检查")}</h2>
  <p>${t("Inspect the local database, disk and worker certificate. No data is uploaded.", "检查本地数据库、磁盘和设备证书。不会上传数据。")}</p>
  ${button(t("Run diagnostics", "运行诊断"), "doctor", "pulse")}
@@ -755,6 +833,8 @@ export async function preferences(title) {
         name: $("#agent-name").value.trim(),
         allow,
         model: $("#ollama")?.value.trim() || undefined,
+        agent_seconds: $("#agent-seconds").valueAsNumber,
+        max_input_mib: $("#file-tool-input").valueAsNumber,
       });
       await ctx.refresh(true);
       notify(
@@ -948,5 +1028,152 @@ on("budget", async () => {
     sheet.close();
     await ctx.refresh();
     notify(t("Model limits saved.", "已保存模型调用上限。"));
+  });
+});
+
+on("edit-limits", async () => {
+  const [previous, defaults] = await Promise.all([
+    api("limits"),
+    api("limits", { defaults: true }),
+  ]);
+  const groups = [
+    [
+      t("Access", "授权"),
+      {
+        grant_hours: t(
+          "Maximum MCP grant duration (hours)",
+          "MCP 授权最长时长（小时）",
+        ),
+        phone_hours: t(
+          "Maximum phone session (hours)",
+          "手机授权最长时长（小时）",
+        ),
+        invite_hours: t(
+          "Single-use worker invitation (hours, minimum 1)",
+          "一次性设备邀请有效期（小时，至少 1）",
+        ),
+      },
+    ],
+    [
+      t("Files and search", "文件与搜索"),
+      {
+        files: t("Files per grant or text task", "每份授权或文本任务的文件数"),
+        file_bytes: t("Bytes per text file", "单个文本文件字节数"),
+        total_bytes: t("Total text input bytes", "文本输入总字节数"),
+        proposal_files: t("Files per edit proposal", "每份修改提案文件数"),
+        proposal_bytes: t(
+          "Serialized proposal bytes (request ceiling 4 MiB)",
+          "提案序列化字节数（请求上限 4 MiB）",
+        ),
+        catalog: t("Entries in the file picker", "文件选择器显示数量"),
+        search_hits: t("Matches per MCP search", "MCP 搜索结果条数"),
+        search_chars: t("Characters per matching line", "搜索结果每行字符数"),
+      },
+    ],
+    [
+      t("Devices and queue", "设备和队列"),
+      {
+        workers: t(
+          "Enrolled workers including the hub",
+          "已接入的执行设备数（含总控）",
+        ),
+        phones: t("Concurrent HTTPS phones", "同时在线的 HTTPS 手机数"),
+        parallel: t("Concurrent steps across workers", "全队同时执行的步骤数"),
+        queue_seconds: t(
+          "Default wait per queued step (seconds)",
+          "每步默认排队时长（秒）",
+        ),
+      },
+    ],
+  ];
+  const names = Object.assign({}, ...groups.map(([, fields]) => fields));
+  const body = groups
+    .map(
+      ([title, fields]) =>
+        '<fieldset class="form"><legend>' +
+        h(title) +
+        "</legend>" +
+        Object.entries(fields)
+          .map(([key, label]) => {
+            const min = key === "invite_hours" ? 1 : 0;
+            const max = key.endsWith("_hours") ? 50000000 : 2147483647;
+            const id = "limit-" + key;
+            const input =
+              '<input type="number" step="1" required id="' +
+              id +
+              '" min="' +
+              min +
+              '" max="' +
+              max +
+              '" value="' +
+              previous[key] +
+              '">';
+            const note =
+              key === "total_bytes"
+                ? t(
+                    "1 MiB = 1,048,576 bytes. Text snapshots still have a 16 MiB transport ceiling.",
+                    "1 MiB 等于 1,048,576 字节。文本快照仍有 16 MiB 传输保护。",
+                  )
+                : "";
+            return field(label, id, input, note);
+          })
+          .join("") +
+        "</fieldset>",
+    )
+    .join("");
+  dialog(
+    t("Permissions & limits", "权限与限制"),
+    '<form id="limits-form" class="form">' +
+      hint(
+        t(
+          "Zero removes the policy limit except for invitations. Zero hours enables an explicit until-revoked MCP grant or a phone session until disconnect. Existing grants are not extended.",
+          "除一次性邀请外，填 0 表示取消该项业务上限。时长填 0 后，可在授权时选择永久 MCP 授权或手机直至断开。已有授权不会自动延期。",
+        ),
+      ) +
+      body +
+      '<p class="subtext">' +
+      t(
+        "Changing limits applies to the entire hub. It does not remove file protections, provider limits or the one-step-per-worker rule. Changing device caps does not disconnect existing devices.",
+        "设置对整个总控生效。文件保护、模型服务商限制和每台设备同时执行一步的规则保留。调低设备上限不会踢掉已接入的设备。",
+      ) +
+      "</p></form>",
+    button(t("Reset form", "恢复默认值"), "reset-limits") +
+      cancel() +
+      submit(t("Save", "保存"), "limits-form"),
+  );
+  const form = $("#limits-form");
+  on("reset-limits", () => {
+    for (const k of Object.keys(names)) $("#limit-" + k).value = defaults[k];
+    notify(
+      t("Review the defaults and save to apply.", "已填入默认值，保存后生效。"),
+    );
+  });
+  bindForm("#limits-form", async () => {
+    const values = {};
+    const changes = [];
+    for (const [k, label] of Object.entries(names)) {
+      const n = $("#limit-" + k).valueAsNumber;
+      if (n !== previous[k]) {
+        values[k] = n;
+        changes.push(label + " " + previous[k] + " → " + n);
+      }
+    }
+    if (!changes.length) {
+      $("#sheet").close();
+      return;
+    }
+    if (
+      !(await confirmDialog(
+        t("Apply hub limits?", "确认调整总控限制？"),
+        changes.join(" · "),
+        t("Apply", "应用"),
+      )) ||
+      !form.isConnected
+    )
+      return;
+    ctx.board.limits = await api("limits", { values, previous });
+    $("#sheet").close();
+    await ctx.refresh();
+    notify(t("Limits saved.", "限制已保存。"));
   });
 });

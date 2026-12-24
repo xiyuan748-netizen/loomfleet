@@ -53,6 +53,17 @@ def cli(argv=None):
         "autostart",
     ):
         sub.add_parser(name)
+    awake = sub.add_parser(
+        "awake", help="Keep this Mac awake while this profile is running"
+    )
+    awake.add_argument("setting", nargs="?", choices=("on", "off"))
+    phone_check = sub.add_parser(
+        "phone-check",
+        help="Check routed phone configuration offline without opening a port",
+    )
+    phone_check.add_argument(
+        "--address", help="Select one hub IP if several local interfaces match"
+    )
     demo = sub.add_parser(
         "demo", help="Run an isolated, account-free network using synthetic data"
     )
@@ -104,6 +115,14 @@ def cli(argv=None):
         "--cache-mib",
         type=int,
         help="Remote block cache budget in MiB. Use 0 for temporary-only storage.",
+    )
+    prefs.add_argument(
+        "--agent-seconds",
+        type=int,
+        help="Agent execution seconds, 0 disables this deadline",
+    )
+    prefs.add_argument(
+        "--max-input-mib", type=int, help="File tool input limit in MiB (1–8192)"
     )
     prefs.add_argument("--model", help="Installed Ollama model")
     sub.add_parser("local-models", help="List model names from the local Ollama API")
@@ -184,7 +203,23 @@ def cli(argv=None):
     g.add_argument("--files", nargs="*", default=[])
     g.add_argument("--write", nargs="*", default=[])
     g.add_argument("--resources", nargs="*", default=[])
-    g.add_argument("--ttl", type=int, default=3600)
+    duration = g.add_mutually_exclusive_group()
+    duration.add_argument(
+        "--ttl", type=int, default=argparse.SUPPRESS, help="Seconds, default 3600"
+    )
+    duration.add_argument(
+        "--permanent", action="store_true", help="Until revoked, requires grant-hours 0"
+    )
+    from .limits import DEFAULTS
+
+    policy = sub.add_parser("limits", help="Show limits or change selected hub limits")
+    for name, default in DEFAULTS.items():
+        policy.add_argument(
+            "--" + name.replace("_", "-"),
+            type=int,
+            default=argparse.SUPPRESS,
+            help=f"Default {default}",
+        )
     a = sub.add_parser("run")
     a.add_argument("goal")
     a.add_argument(
@@ -203,8 +238,8 @@ def cli(argv=None):
     a.add_argument(
         "--queue-timeout",
         type=int,
-        default=86400,
-        help="Cancel if any stage queues longer than this many seconds",
+        default=argparse.SUPPRESS,
+        help="Queue seconds, 0 for no deadline. Defaults to the hub policy.",
     )
     a.add_argument(
         "--timeout",
@@ -262,6 +297,12 @@ def cli(argv=None):
         os.environ["LOOM_HOME"] = str(args.home.expanduser().resolve())
     del args.home
     cmd = args.cmd
+    if cmd == "phone-check":
+        from .mobile_tls import preflight
+
+        report = preflight(args.address)
+        print(json.dumps(report, indent=2))
+        return 0 if report["configured"] else 1
     if cmd == "open":
         from . import welcome
 
@@ -277,6 +318,11 @@ def cli(argv=None):
     from . import lifecycle, node
     from . import mesh as m
 
+    if cmd == "awake":
+        from . import power
+
+        print(m.dump(power.configure(args.setting)))
+        return 0
     if cmd == "budget":
         data = dict(op="budget")
         if args.except_local and (args.limit is None or args.limit <= 0):
@@ -322,6 +368,8 @@ def cli(argv=None):
         changes = dict(
             name=args.name,
             cache_mib=args.cache_mib,
+            agent_seconds=args.agent_seconds,
+            max_input_mib=args.max_input_mib,
             model=args.model,
             allow=[] if args.disable_all else args.allow,
         )
@@ -377,6 +425,8 @@ def cli(argv=None):
         configure(cmd == "autostart")
     else:
         a = vars(args).copy()
+        if cmd == "limits":
+            a = {"values": {k: a[k] for k in DEFAULTS if k in a}}
         if cmd == "run":
             m.check(args.timeout > 0, "Wait timeout must be positive.")
         a["op"] = {"run": "start", "status": "state"}.get(cmd, cmd)

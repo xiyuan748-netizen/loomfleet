@@ -13,7 +13,7 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
-from . import filepolicy
+from . import filepolicy, limits
 from . import mesh as m
 
 CHUNK = 256 * 1024
@@ -305,8 +305,23 @@ def grant(a):
     m.check(
         node in m.S["nodes"] and not m.S["nodes"][node].get("revoked"), "unknown node"
     )
-    ttl = int(a.get("ttl", 3600))
-    m.check(1 <= ttl <= 86400, "Grant lifetime must be between 1 second and 24 hours.")
+    policy = limits.current(m.S)
+    permanent = a.get("permanent", False)
+    m.check(type(permanent) is bool, "Choose an explicit grant duration.")
+    if permanent:
+        m.check(
+            "ttl" not in a and not policy["grant_hours"],
+            "Enable permanent grants in Permissions & limits first.",
+        )
+        expiry = None
+    else:
+        ttl = a.get("ttl", 3600)
+        maximum = (policy["grant_hours"] or limits.DATE_HOURS) * 3600
+        m.check(
+            type(ttl) is int and 1 <= ttl <= maximum,
+            "Grant duration exceeds the configured range.",
+        )
+        expiry = m.now() + ttl
     resources = a.get("resources", [])
     m.check(
         isinstance(resources, list)
@@ -321,8 +336,22 @@ def grant(a):
         "Unknown test.",
     )
     files = a["files"]
+    m.check(
+        isinstance(files, list)
+        and all(isinstance(p, str) for p in files)
+        and len(files) == len(set(files)),
+        "Choose distinct files.",
+    )
     m.readset(m.S["project"], files)
     writes = a.get("write", [])
+    m.check(
+        isinstance(writes, list) and all(isinstance(p, str) for p in writes),
+        "Invalid write targets.",
+    )
+    m.check(
+        limits.permits(len(set(files + writes)), policy["files"]),
+        "Too many grant paths.",
+    )
     for p in writes:
         f = m.safe(m.S["project"], p)
         m.check(
@@ -334,7 +363,9 @@ def grant(a):
         files=files,
         write=writes,
         root=m.S["project"],
-        expires=m.now() + ttl,
+        expires=expiry,
+        permanent=permanent,
+        input_limits=limits.effective_files(m.S, policy),
         runs=[],
         resources=a.get("resources", []),
         test=a.get("test"),
@@ -349,13 +380,18 @@ def access(a, node):
         and node in m.S["nodes"]
         and not m.S["nodes"][node].get("revoked")
         and g["node"] == node
-        and g["expires"] > m.now()
+        and limits.grant_active(g, m.now())
         and g["root"] == m.S["project"],
         "missing or expired grant",
     )
     tool = a["tool"]
     root = g["root"]
     paths = g["files"]
+    scope = limits.effective_files(m.S, g.get("input_limits"))
+    m.check(
+        limits.permits(len(set(paths + g["write"])), scope["files"]),
+        "Grant exceeds file limit.",
+    )
     if tool == "remote_list_files":
         return paths
     if tool == "remote_get_structure":
@@ -363,22 +399,34 @@ def access(a, node):
     if tool == "remote_read_file":
         p = a["path"]
         m.check(p in paths, "not granted")
-        text = m.readset(root, [p])[p]
+        text = m.readset(root, [p], scope)[p]
         return {"text": text, "sha256": m.sha(text.encode())}
     if tool == "remote_search_code":
         q = a["query"].casefold()
         m.check(q, "empty search")
-        return [
-            dict(path=p, line=i, text=line[:500])
-            for p, text in m.readset(root, paths).items()
-            for i, line in enumerate(text.splitlines(), 1)
-            if q in line.casefold()
-        ][:100]
+        policy = limits.current(m.S)
+        matches = []
+        size = 0
+        for p, text in m.readset(root, paths, scope).items():
+            for i, line in enumerate(text.splitlines(), 1):
+                if q in line.casefold():
+                    item = dict(
+                        path=p, line=i, text=line[: policy["search_chars"] or None]
+                    )
+                    size += len(m.dump(item).encode()) + 1
+                    m.check(
+                        size < 16 * m.LIMIT,
+                        "Search response too large. Narrow the query.",
+                    )
+                    matches.append(item)
+                    if len(matches) == policy["search_hits"]:
+                        return matches
+        return matches
     if tool == "remote_apply_patch":
         # Compare and swap a whole text file into a proposal, never write directly.
         edits = a["edits"]
         m.check(edits and set(edits) <= set(g["write"]), "write not granted")
-        base = m.readset(root, paths)
+        base = m.readset(root, paths, scope)
         for p in edits:
             expected = m.sha(base[p].encode()) if p in base else "new"
             m.check(

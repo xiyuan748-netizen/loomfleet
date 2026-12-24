@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Loomfleet" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">#F6F7FB</item>
+        <item name="android:navigationBarColor">#172038</item>
+        <item name="android:windowBackground">#F6F7FB</item>
+        <item name="android:colorAccent">#4338CA</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+</resources>

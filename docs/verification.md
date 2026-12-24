@@ -2,6 +2,23 @@
 
 These are observations from a single Apple silicon host, its virtual machines and isolated test profiles. Each test used synthetic projects. The release has no independent audit, native Windows desktop certification, real internet traversal test or multi-site availability guarantee.
 
+## 0.5.2 preview
+
+The tests below used isolated profiles. The phone UI test and the two-router test are separate. Neither establishes connectivity on any particular carrier or company network.
+
+| Check | Observed result | Scope |
+| --- | --- | --- |
+| Source | 159 tests passed on CPython 3.11.15, 3.12.13, 3.13.14 and 3.14.6 on Apple silicon, plus 3.12.13 under Rosetta. Go module verification, vet and the direct transport tests passed. | The wheel was installed in a separate environment. Its three-worker demo, lookup and recovery examples passed. |
+| Upgrade | A 0.5.1 test hub reopened on 0.5.2 with two existing workers. All 15 policies, including a zero queue deadline, worker identities, paused state and budget were retained. After resuming, all 32 queued lookups completed. | Temporary Mac profiles. No model calls. |
+| Permissions | Chromium and WebKit exercised 51-file grants, explicit permanent access, reset, revoke, a custom phone duration and explicit access until disconnect. New tasks inherited 73 seconds or no deadline. Explicit six-hour and zero overrides took precedence. | Mac release engine, synthetic inputs. Transport bounds remain independent. |
+| Android | The signed preview installed over 0.5.1 and launched with camera permission denied. All 14 unsigned APK entries matched an independent rebuild. A lab build exercised QR exchange, delayed phone confirmation, eight-digit approval, a single-file lookup, team dispatch, pause, resume, preview and revocation with Chromium and WebKit desktops. | Android 15 virtual device. The lab used a loopback alias, synthetic QR images, two scripted workers and six simulated model steps. No cellular network or physical camera. |
+| HTTPS | Both desktop browser engines completed phone browser and scoped team checks in English and Chinese. The team exercise left two proposals on the hub without applying them. | Loopback profiles and a test certificate. |
+| Direct across networks | Both endpoints reported server-reflexive candidates and the data channel opened. After stopping the test STUN process, a lookup on the LAN worker still returned order 1002, line 3. Retrying with the same receipt created no duplicate. Revocation ended access. Without usable addresses the endpoints timed out with zero sessions and zero jobs. | Six isolated ARM64 Linux VMs. Two separate NATs, one routing guest with a STUN responder, a hub, a LAN worker and a Pion test client. No external route, relay or Android runtime in this check. |
+| 64 workers | A batch of 64 invitations included one manually expired and replaced ticket. All 64 workers reconnected with the same identities after a forced restart. Two rounds produced 256 verified worker results across 130 runs with zero model steps. | 60 ARM64 and four Rosetta processes on one Mac. This measures local coordination, not throughput across 64 physical hosts. |
+| Mac recovery | Both architecture slices passed the three-worker demo. The signed-for-local-use bundle passed 36 recovery cycles, median 1.803 s, 95th percentile 2.237 s. A separate QA launcher reconnected in both architectures. | Includes deliberate restarts, tiny inputs and polling. Intel via Rosetta. No Apple notarization. |
+
+See the [phone setup guide](phone.md), [Android build](../android/README.md), [permission controls](operations.md#permissions-and-limits) and [release checks](releasing.md) to reproduce individual steps.
+
 ## 0.3.1 release checks
 
 | Area | Observed result | Scope |

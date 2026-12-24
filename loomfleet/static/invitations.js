@@ -47,7 +47,7 @@ on("invite", async () => {
     `${controls()}
     <ol class="steps">
       <li id="handoff"></li>
-      <li>${t("On each worker, choose Join and open its JSON file. Invitations expire in 24 hours or after first use.", "在每台执行端选择「加入」，打开各自的 JSON。邀请首次使用或 24 小时后失效。")}</li>
+      <li>${t("On each worker, choose Join and open its JSON file. Check the expiry in Invitations. Each file works once.", "在每台执行端选择「加入」，打开各自的 JSON。邀请仅可使用一次，有效期见邀请列表。")}</li>
       <li>${t("Compare the hub code over a separate trusted channel before confirming.", "通过另一个可信渠道核对总控识别码，确认后保持程序运行。")}</li>
     </ol>
     <div class="path-label">${icon("link")}<span>${h(addr)} · TLS ${b.port}</span></div>

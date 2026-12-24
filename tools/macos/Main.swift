@@ -4,6 +4,37 @@ import SwiftUI
 final class Loomfleet: NSObject, NSApplicationDelegate {
   let controller = Controller()
   var window: NSWindow!
+  private var powerItem: NSMenuItem!
+  private var readingPower = false
+  private struct PowerPreference: Decodable { let enabled: Bool }
+
+  private func updatePower(_ setting: String? = nil) {
+    guard powerItem != nil, !readingPower else { return }
+    readingPower = true
+    powerItem.isEnabled = false
+    let arguments = setting.map { ["awake", $0] } ?? ["awake"]
+    Engine.capture(arguments) { result in
+      self.readingPower = false
+      self.powerItem.isEnabled = true
+      if result.ok, let value = result.decode(PowerPreference.self) {
+        self.powerItem.state = value.enabled ? .on : .off
+      } else if setting != nil {
+        let alert = NSAlert()
+        alert.messageText = self.controller.t(
+          "Couldn’t update this Mac’s display preference", "无法更改本机的常亮偏好")
+        alert.informativeText = result.text
+        alert.runModal()
+      }
+    }
+  }
+
+  @objc private func togglePower() {
+    updatePower(powerItem.state == .on ? "off" : "on")
+  }
+
+  func applicationDidBecomeActive(_ notification: Notification) {
+    updatePower()
+  }
 
   static func main() {
     let args = Array(CommandLine.arguments.dropFirst())
@@ -33,6 +64,13 @@ final class Loomfleet: NSObject, NSApplicationDelegate {
     appMenu.addItem(
       withTitle: lang ? "关于 Loomfleet" : "About Loomfleet",
       action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+    appMenu.addItem(.separator())
+    powerItem = appMenu.addItem(
+      withTitle: lang ? "运行总控或执行端时保持屏幕常亮" : "Keep Display On While Hosting or Working",
+      action: #selector(togglePower), keyEquivalent: "")
+    powerItem.target = self
+    powerItem.state = .on
+    updatePower()
     appMenu.addItem(.separator())
     appMenu.addItem(
       withTitle: lang ? "显示窗口" : "Show Window",

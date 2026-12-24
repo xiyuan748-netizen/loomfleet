@@ -361,7 +361,10 @@ def publish(folder):
 def restore(path, key, *, verify=False):
     if not verify:
         m.check(
-            not any(p.name != ".hub.lock" for p in m.ROOT.iterdir()),
+            not any(
+                p.name not in (".hub.lock", ".allow-display-sleep")
+                for p in m.ROOT.iterdir()
+            ),
             "Restore requires a fresh, empty Loomfleet profile.",
         )
     with tempfile.TemporaryDirectory(dir=None if verify else m.ROOT) as tmp:

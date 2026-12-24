@@ -1,4 +1,4 @@
-"""Independent loopback control and TLS worker listeners.
+"""Independent loopback control, TLS workers and opt-in phone listeners.
 
 No shell, file server or proxy is exposed. A slow worker cannot use the console's
 request slots. Disk-heavy work never runs on the HTTP event loop.
@@ -15,7 +15,7 @@ import threading
 
 from aiohttp import web
 
-from . import browser
+from . import browser, power
 from . import mesh as m
 from . import workspace as ws
 
@@ -130,6 +130,12 @@ ASSETS = {
     "app.css": "text/css",
     "app.js": "text/javascript",
     "common.js": "text/javascript",
+    "ui.js": "text/javascript",
+    "pair-phone.js": "text/javascript",
+    "direct-phone.js": "text/javascript",
+    "scan.html": "text/html",
+    "scan.js": "text/javascript",
+    "jsqr.js": "text/javascript",
     "forms.js": "text/javascript",
     "invitations.js": "text/javascript",
     "reports.js": "text/javascript",
@@ -144,7 +150,19 @@ def static_resource(req):
     )
     if name not in ASSETS:
         return response({"error": "Not found"}, 404)
-    return response((m.HERE / "static" / name).read_bytes(), kind=ASSETS[name])
+    reply = response((m.HERE / "static" / name).read_bytes(), kind=ASSETS[name])
+    if name == "scan.html":
+        # The scanner opens separately without an opener or operator session.
+        # Frames stay on the device. It cannot fetch or submit to the hub API.
+        reply.headers["Permissions-Policy"] = (
+            "camera=(self), microphone=(), geolocation=()"
+        )
+        reply.headers["Content-Security-Policy"] = (
+            "default-src 'none'; script-src 'self'; style-src 'self'; "
+            "connect-src 'none'; img-src 'self'; base-uri 'none'; "
+            "frame-ancestors 'none'; form-action 'none'"
+        )
+    return reply
 
 
 def authenticate(req, key, sessions):
@@ -163,7 +181,7 @@ def authenticate(req, key, sessions):
         return response({"error": "Authorization required"}, 401)
 
 
-def application(local):
+def application(local, phones=None):
     app = web.Application(client_max_size=MAX_BODY)
     slots = asyncio.Semaphore(12 if local else 64)
     snapshots = asyncio.Semaphore(2)
@@ -197,6 +215,8 @@ def application(local):
                 async with asyncio.timeout(15):
                     raw = await req.read()
                 data = decode(raw)
+                if local and phones is not None and data["op"].startswith("mobile_"):
+                    return response(await phones.control(data))
                 if local and data["op"] == "local_models":
                     from .localmodel import available
 
@@ -218,6 +238,15 @@ def application(local):
                         snapshots.release()
                 else:
                     body = await asyncio.to_thread(request, data, key, local)
+                if (
+                    local
+                    and data["op"] == "board"
+                    and phones is not None
+                    and phones.runner
+                ):
+                    parsed = json.loads(body)
+                    parsed["mobile"] = True
+                    return response(parsed)
                 if local and data["op"] in ("export", "pair_batch"):
                     return web.Response(
                         body=body,
@@ -288,6 +317,8 @@ def maintain():
 
 
 async def run(on_ready, on_bound):
+    from .mobile import Service
+
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.load_cert_chain(m.ROOT / "hub.pem", m.ROOT / "hub.key")
@@ -306,11 +337,13 @@ async def run(on_ready, on_bound):
                 workers.append(stack.enter_context(listener("::", m.PORT)))
         m.open_db()
         stack.callback(m.DB.close)
+        stack.enter_context(power.running("hub"))
         if on_bound:
             on_bound()
         async with contextlib.AsyncExitStack() as runners:
+            phones = Service()
             for console, sockets in [(True, [local]), (False, workers)]:
-                app = application(console)
+                app = application(console, phones if console else None)
                 runner = web.AppRunner(
                     app,
                     access_log=None,
@@ -326,6 +359,7 @@ async def run(on_ready, on_bound):
                     await web.SockSite(
                         runner, sock, ssl_context=None if console else ctx
                     ).start()
+            runners.push_async_callback(phones.close)
             if os.getenv("LOOM_SIGNAL"):
                 from . import rtc
 
@@ -337,7 +371,9 @@ async def run(on_ready, on_bound):
                 flush=True,
             )
             while not stop.is_set():
+                power.refresh()
                 await asyncio.to_thread(maintain)
+                await phones.prune()
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(stop.wait(), timeout=10)
         await asyncio.to_thread(maintain)

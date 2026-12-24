@@ -17,6 +17,8 @@ import tomllib
 import zipfile
 from pathlib import Path
 
+from peer import build_peer
+
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = tomllib.loads((ROOT / "tools/runtimes.toml").read_text())
 VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
@@ -241,6 +243,8 @@ def build(key, cache, dest, requirements):
         shutil.copytree(deps, packages, ignore=IGNORE, dirs_exist_ok=True)
         app = packages / "loomfleet"
         app.mkdir()
+        system, cpu, *_ = key.split("-")
+        build_peer(system, cpu, app, folder / "THIRD_PARTY/direct")
         for p in sorted((ROOT / "loomfleet").glob("*.py")):
             shutil.copyfile(p, app / p.name)
         for p in sorted((ROOT / "loomfleet/static").glob("*")):

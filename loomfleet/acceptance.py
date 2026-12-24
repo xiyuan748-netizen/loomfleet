@@ -16,10 +16,10 @@ def options(data, mode, root, inputs):
     extract = data.get("extract", False)
     m.check(
         isinstance(names, list)
-        and len(names) <= 30
+        and m.limits.permits(len(names), m.limits.current(m.S)["proposal_files"])
         and all(m.valid(name) for name in names)
         and len({filepolicy.normalize(name) for name in names}) == len(names),
-        "Specify up to 30 distinct, permitted text file paths.",
+        "Specify distinct permitted text paths within the proposal limit.",
     )
     m.check(
         isinstance(phrases, list)

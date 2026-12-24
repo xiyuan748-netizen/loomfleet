@@ -22,7 +22,7 @@ import time
 from functools import partial
 from pathlib import Path
 
-from . import __version__, agents, network, recipes
+from . import __version__, agents, network, power, recipes
 from . import mesh as m
 from . import workspace as ws
 
@@ -161,6 +161,7 @@ def info():
         name=tools.get("name") or platform.node() or "worker",
         version=__version__,
         os=platform.system(),
+        awake=power.refresh(),
         cpu=os.cpu_count() or 1,
         arch=platform.machine(),
         engines=engines,
@@ -269,11 +270,11 @@ def run_process(argv, cwd, stdin, stop, timeout=720):
         # tool even when the main server exits before that thread can unwind.
         cleanup = atexit.register(partial(stop_tool, p))
         try:
-            deadline = time.monotonic() + timeout
+            deadline = time.monotonic() + timeout if timeout else None
             while p.poll() is None:
                 if (
                     stop.wait(0.2)
-                    or time.monotonic() > deadline
+                    or (deadline is not None and time.monotonic() > deadline)
                     or output.tell() > 16 * m.LIMIT
                 ):
                     raise ValueError("job stopped, timed out or exceeded log limit")
@@ -402,6 +403,8 @@ def execute(j, call, tmp, stop):
             p,
             j["kind"],
             report=j.get("mode") == "report",
+            timeout=tools.get("agent_seconds", 720),
+            proposal_files=j.get("proposal_files", 30),
             stop=stop,
             outputs=j.get("expected_files")
             if j.get("mode") == "single" or j["kind"] == "repair"
@@ -409,7 +412,7 @@ def execute(j, call, tmp, stop):
         )
     else:
         args = tools["agents"][eng]
-    text = run_process(args, tmp, p, stop)
+    text = run_process(args, tmp, p, stop, tools.get("agent_seconds", 720))
     return (tmp / "answer").read_text(encoding="utf-8") if eng == "codex" else text
 
 
@@ -437,6 +440,7 @@ def tick(c, progress=notify, shutdown=None):
 
     def beat():
         while not stop.wait(12):
+            power.refresh()
             try:
                 call("beat")
             except (ValueError, OSError, TimeoutError):
@@ -465,14 +469,20 @@ def tick(c, progress=notify, shutdown=None):
     return True
 
 
-def loop():
+def loop(*, embedded=False):
     from .lifecycle import singleton
 
     with singleton(folder(), "worker"):
-        run_loop(settings())
+        run_loop(settings(), embedded=embedded)
 
 
-def run_loop(c, *, shutdown=None, progress=notify):
+def run_loop(c, *, shutdown=None, progress=notify, embedded=False):
+    context = contextlib.nullcontext() if embedded else power.running("worker")
+    with context:
+        return _poll(c, shutdown, progress)
+
+
+def _poll(c, shutdown, progress):
     """Stop taking new work after shutdown. Finish returning a held lease first."""
     if shutdown is None:
         shutdown = threading.Event()

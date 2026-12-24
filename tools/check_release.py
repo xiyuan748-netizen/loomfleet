@@ -21,6 +21,7 @@ NAME = f"loomfleet-{VERSION}"
 MAC = f"{NAME}-macos-universal.zip"
 WHEEL = f"{NAME}-py3-none-any.whl"
 SOURCE = f"{NAME}-source.zip"
+ANDROID = f"{NAME}-android.apk"
 PRIVATE = {
     ".env",
     "mesh.db",
@@ -35,7 +36,7 @@ PRIVATE = {
 
 
 def expected():
-    return {MAC, WHEEL, SOURCE} | {
+    return {MAC, ANDROID, WHEEL, SOURCE} | {
         f"{NAME}-{key}" + (".zip" if key.startswith("windows") else ".tar.gz")
         for key in TARGETS
     }
@@ -63,7 +64,17 @@ def valid_name(name, target=None):
         or ":" in parts[0]
         or ".git" in parts
         or parts[-1] in PRIVATE
-        or name.lower().endswith((".invite.json", ".invites.zip", ".sealed"))
+        or name.lower().endswith(
+            (
+                ".invite.json",
+                ".invites.zip",
+                ".sealed",
+                ".jks",
+                ".keystore",
+                ".p12",
+                ".pwd",
+            )
+        )
     ):
         raise ValueError(f"Unexpected release path: {name}")
     if target is not None:
@@ -102,12 +113,15 @@ def files(path):
 
 def check(path, source, private):
     mac = path.name == MAC
+    android = path.name == ANDROID
     wheel = path.name == WHEEL
     prefix = {
         SOURCE: NAME + "/loomfleet/",
         WHEEL: "loomfleet/",
     }.get(path.name)
-    if mac:
+    if android:
+        prefixes = []
+    elif mac:
         prefixes = [
             f"Loomfleet.app/Contents/Resources/engine-{arch}/_internal/loomfleet/"
             for arch in ("arm64", "x86_64")
@@ -123,6 +137,43 @@ def check(path, source, private):
         for relative, content in source.items()
         if not mac or relative.startswith("static/")
     }
+    transport = set()
+    if android:
+        for item in ("ui.js", "phone.js", "app.css", "phone.css", "mark.svg"):
+            need["assets/" + item] = source["static/" + item]
+        for item in ("android.js", "transport.js", "android.css"):
+            need["assets/" + item] = (ROOT / "android/assets" / item).read_bytes()
+        transport = {
+            "AndroidManifest.xml",
+            "classes.dex",
+            "assets/android.html",
+            "assets/licenses.js",
+        }
+    elif mac:
+        transport = {
+            p.partition("/_internal/")[0] + "/loomfleet-peer" for p in prefixes
+        }
+    elif prefix is None:
+        transport = {
+            prefixes[0]
+            + ("loomfleet-peer.exe" if path.suffix == ".zip" else "loomfleet-peer")
+        }
+    elif path.name == SOURCE:
+        for pattern in (
+            "direct/*.go",
+            "direct/go.*",
+            "android/**/*.java",
+            "android/**/*.xml",
+            "android/assets/*",
+            "android/*.py",
+            "android/*.LICENSE",
+            "tools/peer.py",
+        ):
+            for member in ROOT.glob(pattern):
+                if member.is_file():
+                    need[NAME + "/" + member.relative_to(ROOT).as_posix()] = (
+                        member.read_bytes()
+                    )
     seen = set()
     license_found = False
     for name, data in files(path):
@@ -138,9 +189,33 @@ def check(path, source, private):
             license_found = True
         if name in need and need.pop(name) != data:
             raise ValueError(f"Checkout mismatch in {path.name}: {name}")
+        if android and name == "assets/licenses.js":
+            import json
+
+            notices = json.loads(
+                data.decode()
+                .removeprefix("window.loomfleetNotices=")
+                .strip()
+                .removesuffix(";")
+            )
+            license_found = all(
+                (ROOT / p).read_text(encoding="utf-8") in notices
+                for p in ("LICENSE", "android/ZXING.LICENSE")
+            )
+        if (
+            android
+            and name.startswith("assets/")
+            and name.rsplit("/", 1)[1]
+            in ("common.js", "app.js", "pair-phone.js", "direct-phone.js")
+        ):
+            raise ValueError("A desktop-only asset was included in the phone app")
         if wheel and name.endswith(".dist-info/METADATA"):
             if f"Version: {VERSION}\n".encode() not in data:
                 raise ValueError("Wheel metadata does not match the checkout")
+    if transport - seen:
+        raise ValueError(
+            f"Missing component in {path.name}: {sorted(transport - seen)}"
+        )
     if need:
         raise ValueError(f"Missing files from {path.name}: {list(need)[:5]}")
     if not license_found:

@@ -20,7 +20,7 @@ ASSETS = {
     "welcome.html": "text/html",
     "welcome.js": "text/javascript",
     "welcome.css": "text/css",
-    **{k: server.ASSETS[k] for k in ("app.css", "common.js", "mark.svg")},
+    **{k: server.ASSETS[k] for k in ("app.css", "common.js", "ui.js", "mark.svg")},
 }
 MAX_BYTES = 128 * 1024
 HUB = argparse.Namespace(project=None, host=None, no_worker=False, headless=True)

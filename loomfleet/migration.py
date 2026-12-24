@@ -104,7 +104,8 @@ def import_profile(path, *, check=False):
                 stack.enter_context(lifecycle.singleton(m.ROOT, kind))
             m.check(
                 all(
-                    p.name in {".hub.lock", ".launcher.lock"} for p in m.ROOT.iterdir()
+                    p.name in {".hub.lock", ".launcher.lock", ".allow-display-sleep"}
+                    for p in m.ROOT.iterdir()
                 ),
                 "Import into a fresh profile only.",
             )

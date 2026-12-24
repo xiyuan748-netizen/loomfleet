@@ -73,6 +73,10 @@ def validate(config):
             and 1 <= len(name.strip()) <= 80,
             "Set a short worker name.",
         )
+    seconds = config.get("agent_seconds", 720)
+    m.check(
+        type(seconds) is int and 0 <= seconds <= 2**31 - 1, "Invalid Agent timeout."
+    )
     cache = config.get("cache_mib", 512)
     m.check(
         type(cache) is int and 0 <= cache <= 65536, "Worker cache must be 0–65536 MiB."
@@ -124,6 +128,8 @@ def inventory(config):
     return dict(
         name=config.get("name", ""),
         cache_mib=config.get("cache_mib", 512),
+        agent_seconds=config.get("agent_seconds", 720),
+        max_input_mib=config.get("max_input_mib", 8192),
         model=config.get("model", ""),
         detected=detected,
         allowed=allowed,
@@ -134,8 +140,9 @@ def inventory(config):
 
 def update(folder, changes):
     config = load(folder)
-    if changes.get("cache_mib") is not None:
-        config["cache_mib"] = changes["cache_mib"]
+    for key in ("cache_mib", "max_input_mib", "agent_seconds"):
+        if changes.get(key) is not None:
+            config[key] = changes[key]
     if changes.get("name") is not None:
         if changes["name"] == "":
             config.pop("name", None)

@@ -6,6 +6,7 @@ import json
 import os
 import sys
 import threading
+import time
 import webbrowser
 from pathlib import Path
 
@@ -92,7 +93,10 @@ async def serve_hub(args, on_ready=None):
                 on_ready()
             if not args.no_worker:
                 threading.Thread(
-                    target=node.loop, daemon=True, name="local-worker"
+                    target=node.loop,
+                    kwargs={"embedded": True},
+                    daemon=True,
+                    name="local-worker",
                 ).start()
             if not args.headless:
 
@@ -174,14 +178,14 @@ def invite(path, count=1):
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             first = json.loads(archive.read(archive.namelist()[0]))
         print(
-            f"{count} single-use invitations valid for 24 hours. Extract privately. Share one JSON file per worker. Never share the ZIP."
+            f"{count} single-use invitations expiring at {time.ctime(first['expires'])}. Extract privately. Share one JSON file per worker. Never share the ZIP."
         )
         print("Hub code", m.network.hub_code(first["cert"]))
         return
-    print(
-        "Single-use invitation valid for 24 hours. Share it privately with one trusted worker."
-    )
     item = json.loads(data)
+    print(
+        f"Single-use invitation expiring at {time.ctime(item['expires'])}. Share it privately with one trusted worker."
+    )
     print("Hub code", m.network.hub_code(item["cert"]))
     if item.get("reference"):
         print("Invitation reference", item["reference"])

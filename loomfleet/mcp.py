@@ -53,7 +53,7 @@ DESCRIPTIONS = {
     "remote_list_files": "List only the paths included in the current grant.",
     "remote_get_structure": "Return authorized file sizes in bytes.",
     "remote_read_file": "Read UTF-8 text and its SHA-256 digest.",
-    "remote_search_code": "Search authorized text, returning up to 100 matching lines.",
+    "remote_search_code": "Search authorized text within the hub's result and line length limits.",
     "remote_run_tests": "Run the owner-approved check for a proposal, or parse staged Python and JSON.",
     "remote_apply_patch": "Stage replacements with prior SHA-256 or new. The owner controls merging.",
     "remote_get_logs": "Read the status and summaries of an authorized task.",

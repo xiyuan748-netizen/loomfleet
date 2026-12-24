@@ -362,6 +362,8 @@ on("agents", async () => {
       name: $("#worker-name").value.trim(),
       cache_mib: Number($("#cache").value),
       model: $("#ollama")?.value.trim() || undefined,
+      agent_seconds: $("#agent-seconds").valueAsNumber,
+      max_input_mib: $("#file-tool-input").valueAsNumber,
     });
     el.close();
     notify(t("Settings saved.", "已保存设置。"));

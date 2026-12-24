@@ -44,7 +44,7 @@ def hub_code(certificate):
     return "-".join(digest[i : i + 4] for i in range(0, 16, 4))
 
 
-def interfaces():
+def interfaces(*, include_public=False):
     """Read local interface metadata only. Never probe other computers."""
     try:
         adapters = ifaddr.get_adapters()
@@ -75,7 +75,9 @@ def interfaces():
                 )
             except (ValueError, TypeError):
                 continue
-            if any(address in allowed for allowed in PRIVATE):
+            if any(address in allowed for allowed in PRIVATE) or (
+                include_public and address.is_global and not address.is_multicast
+            ):
                 yield address, subnet, virtual
 
 

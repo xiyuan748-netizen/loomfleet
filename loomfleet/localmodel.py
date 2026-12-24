@@ -84,7 +84,7 @@ def prompt(ctx, kind, mode):
     return "\n\n".join(data)
 
 
-def schema(kind, report=False, outputs=None):
+def schema(kind, report=False, outputs=None, proposal_files=30):
     text = {"type": "string", "minLength": 1}
     fields = {"summary": text}
     required = ["summary"]
@@ -108,7 +108,7 @@ def schema(kind, report=False, outputs=None):
         else:
             fields["files"] = {
                 "type": "array",
-                "maxItems": 30,
+                **({"maxItems": proposal_files} if proposal_files else {}),
                 "items": {
                     "type": "object",
                     "properties": {"path": text, "content": {"type": "string"}},
@@ -185,13 +185,17 @@ async def available():
     return dict(models=sorted(models)[:500])
 
 
-def canonical(content):
+def canonical(content, proposal_files=30):
     item = json.loads(content)
     if not isinstance(item, dict):
         raise ValueError("Expected a local model response object.")
     if "files" in item:
         rows = item.pop("files")
-        if not isinstance(rows, list) or len(rows) > 30 or "edits" in item:
+        if (
+            not isinstance(rows, list)
+            or (proposal_files and len(rows) > proposal_files)
+            or "edits" in item
+        ):
             raise ValueError("Invalid local output list.")
         edits = {}
         for row in rows:
@@ -202,7 +206,7 @@ def canonical(content):
     return json.dumps(item, ensure_ascii=False)
 
 
-async def exchange(name, prompt, kind, report, outputs):
+async def exchange(name, prompt, kind, report, outputs, timeout=720, proposal_files=30):
     if not local_tag(name):
         raise ValueError("Choose a local model. Cloud tags are disabled.")
     base = endpoint()
@@ -217,12 +221,12 @@ async def exchange(name, prompt, kind, report, outputs):
             "stream": False,
             "truncate": False,
             "messages": [{"role": "user", "content": prompt}],
-            "format": schema(kind, report, outputs),
+            "format": schema(kind, report, outputs, proposal_files),
             "options": {"temperature": 0, "num_predict": 4096},
         }
         if "thinking" in info.get("capabilities", ()):
             body["think"] = False
-        result = await request(session, base + "/api/chat", body, 720)
+        result = await request(session, base + "/api/chat", body, timeout or None)
         if result.get("done_reason") == "length":
             raise ValueError(
                 "Local model exhausted its output limit. Try a smaller task."
@@ -235,11 +239,15 @@ async def exchange(name, prompt, kind, report, outputs):
             or not content.strip()
         ):
             raise ValueError("Local model did not finish a structured response.")
-        return canonical(content)
+        return canonical(content, proposal_files)
 
 
-async def run(name, prompt, kind, report, stop, outputs):
-    task = asyncio.create_task(exchange(name, prompt, kind, report, outputs))
+async def run(
+    name, prompt, kind, report, stop, outputs, timeout=720, proposal_files=30
+):
+    task = asyncio.create_task(
+        exchange(name, prompt, kind, report, outputs, timeout, proposal_files)
+    )
     try:
         while not task.done():
             if stop is not None and stop.is_set():
@@ -254,6 +262,17 @@ async def run(name, prompt, kind, report, stop, outputs):
         ) from error
 
 
-def infer(name, prompt=None, kind=None, report=False, stop=None, outputs=None):
+def infer(
+    name,
+    prompt=None,
+    kind=None,
+    report=False,
+    stop=None,
+    outputs=None,
+    timeout=720,
+    proposal_files=30,
+):
     """Passing only a name checks local metadata without sending a task."""
-    return asyncio.run(run(name, prompt, kind, report, stop, outputs))
+    return asyncio.run(
+        run(name, prompt, kind, report, stop, outputs, timeout, proposal_files)
+    )

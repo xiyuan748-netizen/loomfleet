@@ -12,7 +12,7 @@ from . import mesh as m
 def current(path):
     if not path.exists():
         return None
-    m.check(path.stat().st_size <= m.LIMIT, "File has changed since review.")
+    m.check(path.stat().st_size <= 16 * m.LIMIT, "File has changed since review.")
     return path.read_bytes()
 
 
@@ -52,7 +52,7 @@ def preview(run, undo=False):
         )
     base = m.loadfiles(run, "base")
     edits = m.loadfiles(run, "edits")
-    m.validate(edits)
+    m.validate(edits, staged=True)
     m.check(edits, "No changes to deliver.")
     expected = run.get("delivery_hash")
     fingerprint = m.sha(m.dump([base, edits]).encode())

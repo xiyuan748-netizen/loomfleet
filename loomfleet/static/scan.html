@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Loomfleet</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/app.css" />
+    <script src="/jsqr.js" defer></script>
+    <script src="/scan.js" defer></script>
+  </head>
+  <body class="scan-page">
+    <main>
+      <img src="/mark.svg" width="40" height="40" alt="Loomfleet" />
+      <h1></h1>
+      <p id="scan-intro"></p>
+      <video hidden muted autoplay playsinline></video>
+      <p id="scan-feedback" role="status" aria-live="polite"></p>
+      <div class="scan-buttons">
+        <button disabled type="button" class="btn primary" id="camera"></button>
+        <button disabled type="button" class="btn" id="picture"></button>
+        <input
+          hidden
+          type="file"
+          id="image"
+          accept="image/png,image/jpeg,image/webp"
+        />
+        <button type="button" class="btn ghost" id="quit"></button>
+      </div>
+    </main>
+  </body>
+</html>

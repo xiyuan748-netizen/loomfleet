@@ -8,13 +8,13 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+from . import limits, scheduling
 from . import mesh as m
-from . import scheduling
 
 SAMPLE = "order_id,product,units,region\n1001,desk,3,East\n1002,lamp,,North\n1003,chair,4\n1004,monitor,1,West\n"
 
 
-def sample():
+def sample(*, workers=None, phone=None):
     # A separate synthetic input never touches, reads or switches the real project.
     root = m.ROOT / "samples"
     root.mkdir(exist_ok=True)
@@ -32,8 +32,10 @@ def sample():
             mode="recipe",
             recipe="table-audit",
             files=[name],
+            workers=workers or [],
         ),
         sample=True,
+        phone=phone,
     )
 
 
@@ -54,6 +56,8 @@ def summary(r):
             "merged",
             "reverted",
             "direction",
+            "phone",
+            "held",
         )
         if k in r
     }
@@ -156,6 +160,7 @@ def board():
         auto=m.S["auto"],
         cap=m.S["cap"],
         calls=m.S["calls"],
+        limits=limits.current(m.S),
         budget=m.budget.report(m.S),
         endpoint=m.S["endpoint"],
         invitation_count=sum(exp > t for exp in m.S["tickets"].values()),
@@ -174,7 +179,7 @@ def grants():
             resources=len(g.get("resources", [])),
         )
         for k, g in m.S.get("grants", {}).items()
-        if g["expires"] > now
+        if limits.grant_active(g, now)
     ]
 
 

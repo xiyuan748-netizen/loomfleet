@@ -8,7 +8,7 @@ ROOT = Path(sys.argv[1])
 MODULES = (
     "aiohttp aiohappyeyeballs aiosignal attrs cffi cryptography defusedxml "
     "frozenlist idna ifaddr multidict portalocker propcache pycparser "
-    "pyinstaller typing_extensions yarl"
+    "pyinstaller segno typing_extensions yarl"
 )
 for package in MODULES.split():
     dist = importlib.metadata.distribution(package)

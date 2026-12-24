@@ -1,0 +1,150 @@
+.android-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: clamp(12px, 2.5vh, 24px) 4px 26px;
+  max-width: 480px;
+  margin: 0 auto;
+}
+.android-page h1,
+.android-page h2,
+.android-page p {
+  margin: 0;
+}
+.android-page h1 {
+  font-size: clamp(24px, 6.8vw, 32px);
+  line-height: 1.26;
+  letter-spacing: -0.025em;
+}
+.android-page h2 {
+  font-size: 16px;
+  line-height: 1.4;
+}
+.android-page p {
+  color: var(--muted);
+  line-height: 1.62;
+  font-size: 15px;
+}
+.android-page .btn {
+  width: 100%;
+  min-height: 51px;
+  font-size: 16px;
+  border-radius: 14px;
+}
+.android-page .btn svg {
+  flex: none;
+}
+.mesh-art {
+  display: flex;
+  justify-content: center;
+  background: linear-gradient(
+    122deg,
+    var(--brand-soft) 8%,
+    var(--surface) 54%,
+    var(--green-bg)
+  );
+  border-radius: 26px;
+  color: var(--brand-text);
+  overflow: hidden;
+}
+.mesh-art > svg {
+  width: min(100%, 315px);
+  height: clamp(116px, 19vh, 180px);
+}
+.mesh-art .face {
+  fill: var(--surface);
+}
+.mesh-art .pane {
+  fill: var(--brand-soft);
+}
+.copy-intro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 9px;
+  padding: 4px 8px 2px;
+}
+.direct-tag {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--teal);
+}
+.instructions {
+  border: 1px solid var(--line);
+  padding: 15px 16px;
+  border-radius: 16px;
+  background: var(--surface);
+}
+.instructions p {
+  font-size: 14px;
+  margin-top: 6px;
+}
+.instructions small {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.small-note,
+.android-page .legal {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+  text-align: center;
+}
+.android-page .legal {
+  min-height: 44px;
+  margin: 0 auto;
+  background: none;
+  border: 0;
+}
+.android-page button {
+  touch-action: manipulation;
+}
+.android-page .ref {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  display: block;
+  margin: 8px 0;
+}
+.busy-link {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+.pulse-dot {
+  height: 9px;
+  width: 9px;
+  border-radius: 100%;
+  background: var(--teal);
+}
+.reply-qr {
+  width: min(320px, 100%);
+  margin: 2px auto;
+  border-radius: 14px;
+  image-rendering: pixelated;
+}
+.android-page summary {
+  min-height: 45px;
+  padding: 11px 0;
+  color: var(--brand-text);
+}
+.android-page textarea {
+  resize: vertical;
+  line-height: 1.5;
+  font-family: monospace;
+}
+.license-body {
+  font-family: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  font-size: 14px;
+}

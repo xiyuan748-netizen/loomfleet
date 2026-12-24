@@ -58,7 +58,8 @@ def invalidate(reference):
 
 def issue(count=1):
     m.check(type(count) is int and 1 <= count <= MAX_BATCH, "Choose 1–64 invitations.")
-    expires = m.now() + 86400
+    hours = m.limits.current(m.S)["invite_hours"]
+    expires = m.now() + hours * 3600
     common = dict(
         hosts=m.network.hosts(m.S["endpoint"]),
         port=m.PORT,
@@ -114,6 +115,6 @@ def issue(count=1):
     m.S["invite_labels"].update(labels)
     if rtc:
         m.S.setdefault("rtc_keys", {}).update(rtc)
-    m.event(f"Invitations created · {count} · expire in 24 h")
+    m.event(f"Invitations created · {count} · expire in {hours} h")
     m.save()
     return payload

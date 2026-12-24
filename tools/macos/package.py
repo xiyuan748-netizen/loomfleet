@@ -11,6 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from bundle import ROOT, VERSION, runtime_notices
+from peer import build_peer
 
 HERE = Path(__file__).resolve().parent
 ARCH = ("arm64", "x86_64")
@@ -60,6 +61,14 @@ def make_app(temp, args):
         source = args.engines / arch / "loomfleet"
         run("lipo", source / "loomfleet", "-verify_arch", arch)
         shutil.copytree(source, resources / ("engine-" + arch), symlinks=True)
+        peer = build_peer(
+            "macos",
+            arch,
+            resources / ("engine-" + arch),
+            resources / "THIRD_PARTY/direct",
+        )
+        run("lipo", peer, "-verify_arch", arch)
+        run("codesign", "--force", "--sign", "-", peer)
         shutil.copytree(
             args.engines / ("notices-" + arch),
             resources / ("THIRD_PARTY/" + arch),

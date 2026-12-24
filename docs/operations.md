@@ -49,7 +49,7 @@ loomfleet inspect-invite studio.invite.json
 loomfleet join studio.invite.json
 ```
 
-The enrollment window is 24 hours. Each invitation allows one first pairing. After joining, delete the invitation from both ends. Delete the ZIP after distribution. Leave the worker running. Use `loomfleet worker` to reconnect after quitting. In the dashboard, **Workers → Check connections** runs a probe. Each machine needs a network path to the hub. See [networks](#networks).
+The default enrollment window is 24 hours. Each invitation allows one first pairing. After joining, delete the invitation from both ends. Delete the ZIP after distribution. Leave the worker running. Use `loomfleet worker` to reconnect after quitting. In the dashboard, **Workers → Check connections** runs a probe. Each machine needs a network path to the hub. See [networks](#networks).
 
 **If a file is lost**, open **Invite → Manage invitations**, search by number or original filename and expire the unused invitation. The CLI equivalent is `loomfleet expire-invite REFERENCE`, using a reference from `loomfleet invitations`. If the whole ZIP was exposed, expire all affected invitations. Check **Workers** for unexpected enrollments and revoke those devices separately. Expiring invitations has no effect on existing connections. Older unnumbered invitations can be expired with the entire pending list.
 
@@ -57,9 +57,9 @@ For an optional per-user worker at login, pair once with `loomfleet join studio.
 
 ## Upgrade from 0.3.0
 
-Finish queued work, back up the project and profile, then quit the old program. If a login entry launches the old worker, remove it before changing installation paths. Reopen 0.3.1 with the same profile, project, address and ports. There is no import step for this update. Never start both copies with the same identity. Verify the device list, history and model policy. Older outstanding invitations remain usable until first use, expiry or cancellation. They have no searchable reference.
+Finish queued work, back up the project and profile, then quit the old program. If a login entry launches the old worker, remove it before changing installation paths. Reopen 0.5.2 with the same profile, project, address and ports. There is no import step for this update. Never start both copies with the same identity. Verify the device list, history and model policy. Older outstanding invitations remain usable until first use, expiry or cancellation. They have no searchable reference.
 
-The hub can be upgraded first. A 0.3.0 worker can import its individual JSON file from a new batch. Reopen paired workers with their existing profiles and use **Check connections**. Recreate login entries as needed.
+The hub can be upgraded first. The same profile-based approach applies to 0.3.1, 0.4.x and earlier 0.5 builds. Update workers individually for current limits and Mac display controls. Pair phones again after restarting. Reopen paired workers with their existing profiles and use **Check connections**. Recreate login entries as needed.
 
 ## Upgrade from 0.2
 
@@ -116,13 +116,29 @@ loomfleet run "Draft a short summary in review.md" --mode single --files brief.m
 
 A model task can use selected text or just a brief and shared project notes. `--extract` requires a verbatim passage in the input. `--deliver` defines the exact list of required nonempty text files. `--contains` requires a literal in the output. Repeat the last two options to specify multiple requirements. Use `--verify syntax` for Python or JSON, or specify another suitable verification recipe. The exit status is the check. A successful diagnostic report can still describe data errors.
 
-Each queued step has a default waiting limit of 24 hours. Change it with `--queue-timeout SECONDS`. A CLI `--wait` has its own timeout, 1,800 seconds by default. CLI exit 124 leaves the task active. Find the ID with `loomfleet history`, then use `loomfleet inspect RUN_ID` or `loomfleet cancel RUN_ID`. Use `loomfleet again RUN_ID` to submit a fresh run only when repeating the work is safe.
+Each queued step inherits the hub’s queue policy at submission, initially 24 hours. Set its default with `loomfleet limits --queue-seconds SECONDS`. Override one run with `--queue-timeout SECONDS`. Zero removes the deadline. A CLI `--wait` has its own timeout, 1,800 seconds by default. CLI exit 124 leaves the task active. Find the ID with `loomfleet history`, then use `loomfleet inspect RUN_ID` or `loomfleet cancel RUN_ID`. Use `loomfleet again RUN_ID` to submit a fresh run only when repeating the work is safe.
 
 ## Review and delivery
 
 The hub stages proposed changes by run. Check the evidence and `loomfleet diff RUN_ID` before using `loomfleet merge RUN_ID`. Existing text must match the version the proposal used. Changing the project, modifying files, or narrowing the file policy can prevent delivery. Use `loomfleet undo RUN_ID --confirm` only after review. Undo checks that the delivered bytes still match before reverting. Individual file replacements are atomic. An entire multi-file change can still be interrupted. Check the project and delivery history after a crash. Keep independent versioned backups.
 
-Normal model inputs are limited to 50 UTF-8 files of up to 256,000 bytes each and 1 MiB combined. A proposal can include up to 30 text files with a 1 MiB serialized limit. The controller parses Python and JSON changes before accepting them. A syntactically valid proposal can still be wrong. Keep automatic delivery off for unfamiliar work.
+By default, model inputs are limited to 50 UTF-8 files of up to 256,000 bytes each and 1 MiB combined. By default, a proposal can include up to 30 text files with a 1 MiB serialized limit. The controller parses Python and JSON changes before accepting them. A syntactically valid proposal can still be wrong. Keep automatic delivery off for unfamiliar work.
+
+## Permissions and limits
+
+Open **Settings → Permissions & limits** on the hub. Save after reviewing the changes. Reset fills in the defaults for review. The CLI updates only named fields. For example, to permit week-long grants and up to 200 input files with 512 KiB per file and 4 MiB total, run
+
+```sh
+loomfleet limits
+loomfleet limits --grant-hours 168 --files 200 --file-bytes 524288 --total-bytes 4194304
+loomfleet limits --help
+```
+
+Zero disables that policy ceiling, except worker invitations require at least one hour. `--grant-hours 0` allows explicit `loomfleet grant WORKER_ID --files README.md --permanent`. Omitting the duration still gives one hour. A permanent grant survives restart and ends on revocation, worker removal or project change. Increasing file limits does not expand an existing grant. Recreate the grant if necessary. A zero phone maximum allows sessions until disconnect, project change, revocation or hub restart. Browser session cookies can outlive a tab. Explicitly disconnect to revoke.
+
+Worker count includes the controller. Reducing device caps does not remove existing devices. Parallelism caps simultaneous steps across the fleet. Each worker still takes one step at a time. Queue changes affect new tasks. `--queue-timeout 0` disables the queue deadline for a single run. Adjust local execution with `loomfleet agents --agent-seconds 720 --max-input-mib 8192` on each worker. Zero Agent seconds removes the local deadline and can increase costs. The separate model budget counts dispatches, not currency.
+
+Transport and resource boundaries still apply. Text snapshots allow up to 16 MiB before encoding. Worker requests including proposals must fit within 4 MiB, and adapters can return less. Large inputs can exceed model context or encoded message limits. Use smaller batches or the block-based file tools. File protection, consent, token rotation and revocation remain enforced.
 
 ## Workspace grants
 
@@ -219,6 +235,14 @@ raw-data/
 Simple names match components. Patterns containing a slash are relative to the project root. Exclusions can only narrow access. They cannot retract files previously sent, staged, or included in a checkpoint. Check your project for secrets manually.
 
 The default remote block cache budget is 512 MiB. On a worker, use `loomfleet agents --cache-mib 0` for temporary storage on new file tasks. Local tools, interrupted jobs and an offline outbox may leave other data. On the hub, use `loomfleet storage` and `loomfleet cleanup --older-than 14` to estimate unreferenced blocks. When all active work finishes, repeat the latter command with `--confirm` to remove eligible blocks. This leaves project files and referenced artifacts in place.
+
+## Phones and Mac displays
+
+[Android and browser guide](phone.md) · [中文说明](phone.zh-CN.md)
+
+The hub authorizes one Android WebRTC peer or a set of HTTPS browser sessions. WebRTC on Android uses an offline invitation and a response. It is separate from the optional worker signaling service below. The desktop approves each phone with an eight-digit code. Phone requests keep the worker and input scope, disable automatic changes, and check permissions on every action. Review model use separately from permission to see and control existing project tasks.
+
+On macOS, each running hub or worker requests that the system and display stay awake. `loomfleet awake` reports the local preference. Change it with `loomfleet awake off` or `loomfleet awake on`. This setting is local to the profile and leaves OS locking policies in effect.
 
 ## Networks
 

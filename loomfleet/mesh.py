@@ -17,7 +17,16 @@ import threading
 import time
 from pathlib import Path
 
-from . import __version__, acceptance, budget, filepolicy, network, scheduling, storage
+from . import (
+    __version__,
+    acceptance,
+    budget,
+    filepolicy,
+    limits,
+    network,
+    scheduling,
+    storage,
+)
 from . import workspace as ws
 
 os.umask(0o077)
@@ -27,6 +36,8 @@ ROOT.mkdir(parents=True, exist_ok=True)
 CFG = ROOT / "settings.json"
 
 LOCK = threading.RLock()
+# A switch away and back must still retire short-lived phone grants.
+PROJECT_EPOCH = object()
 PORT = int(os.getenv("LOOM_PORT", "48336"))
 UI = int(os.getenv("LOOM_UI", "48335"))
 LIMIT = 1024 * 1024
@@ -178,28 +189,53 @@ def safe(root, p):
 def catalog(root):
     from itertools import islice
 
-    return list(islice((p for p in ws.project_files(root) if valid(p)), 2500))
+    return list(
+        islice(
+            (p for p in ws.project_files(root) if valid(p)),
+            limits.current(S)["catalog"] or None,
+        )
+    )
 
 
-def readset(root, paths):
+def readset(root, paths, policy=None):
+    policy = policy or limits.current(S)
     res = {}
     total = 0
-    check(len(paths) <= 50, "一次最多选择 50 个文件")
+    check(isinstance(paths, (list, tuple)), "Choose a list of files.")
+    check(
+        limits.permits(len(paths), policy["files"]),
+        "File count exceeds the configured limit.",
+    )
     for p in paths:
         f = safe(root, p)
-        check(f.stat().st_size <= 256000, "单个输入最大 250 KB")
-        b = f.read_bytes()
+        # The worker transport accepts a 20 MiB JSON envelope. Do not allocate
+        # arbitrary input under the scheduler lock when policy caps are off.
+        room = min(16 * LIMIT, policy["total_bytes"] or 16 * LIMIT) - total
+        room = min(room, policy["file_bytes"] or room)
+        message = "Input exceeds the configured size or transport limit."
+        size = f.stat().st_size
+        check(size <= room, message)
+        with f.open("rb") as stream:
+            b = stream.read(size + 1)
+        check(len(b) == size, "File changed while reading.")
         total += len(b)
-        check(total <= LIMIT and b"\0" not in b, "输入超过 1 MiB 或含二进制文件")
+        check(b"\0" not in b, "Binary input is not supported.")
         res[p] = b.decode("utf-8")
     return res
 
 
-def validate(edits):
+def validate(edits, *, staged=False):
+    policy = limits.current(S)
+    # Existing staged changes must stay recoverable after a policy change.
     check(
         isinstance(edits, dict)
-        and len(edits) <= 30
-        and len(dump(edits).encode()) <= LIMIT,
+        and (staged or limits.permits(len(edits), policy["proposal_files"]))
+        and len(dump(edits).encode())
+        <= (
+            4 * LIMIT
+            if staged
+            else min(policy["proposal_bytes"] or 4 * LIMIT, 4 * LIMIT)
+        ),
         "交付大小超限",
     )
     aliases = set()
@@ -283,7 +319,7 @@ def schedule(r, kind, task, target="", engine=None):
     return j
 
 
-def start(a, prepared=None, sample=False):
+def start(a, prepared=None, sample=False, *, phone=None):
     goal = a.get("goal", "").strip()
     check(0 < len(goal) <= 6000, "请输入目标，最多 6000 字")
     mode = a.get("mode", "team")
@@ -299,7 +335,8 @@ def start(a, prepared=None, sample=False):
         "未知 Agent",
     )
     root = str(ROOT / "samples") if sample else S["project"]
-    files = readset(root, a.get("files", [])) if mode != "recipe" else {}
+    scope = limits.effective_files(S, phone.get("input_limits")) if phone else None
+    files = readset(root, a.get("files", []), scope) if mode != "recipe" else {}
     target = a.get("target", "")
     check(
         not target or target in S["nodes"] and not S["nodes"][target].get("revoked"),
@@ -317,8 +354,8 @@ def start(a, prepared=None, sample=False):
         not target or not allowed or target in allowed,
         "Target must belong to the selected pool",
     )
-    timeout = int(a.get("queue_timeout", 86400))
-    check(15 <= timeout <= 604800, "Queue timeout must be 15 seconds to 7 days")
+    timeout = a.get("queue_timeout", limits.current(S)["queue_seconds"])
+    check(type(timeout) is int and 0 <= timeout <= 2**31 - 1, "Invalid queue timeout.")
     r = dict(
         id=uid(),
         goal=goal,
@@ -341,6 +378,13 @@ def start(a, prepared=None, sample=False):
         memory="" if mode in ("recipe", "probe") else S["memory"],
     )
     r.update(acceptance.options(a, mode, root, files))
+    if phone is not None:
+        # This argument is trusted internal state, never a client-supplied field.
+        r.update(phone=phone["ref"], memory="", auto=False)
+        if mode not in ("recipe", "probe"):
+            r["phone_engines"] = {
+                node: phone["engines"].get(node, []) for node in r["workers"]
+            }
     if r["verify"]:
         check(
             mode in ("team", "single")
@@ -424,7 +468,8 @@ def expire():
             retry(j, "Worker lease expired")
         elif j["status"] == "queue":
             run = S["runs"][j["run"]]
-            if now() - j.setdefault("queued", now()) >= run.get("queue_timeout", 86400):
+            timeout = run.get("queue_timeout", 86400)
+            if timeout and now() - j.setdefault("queued", now()) >= timeout:
                 why = scheduling.reason(j, run, S, now(), set())
                 j.update(
                     status="failed",
@@ -507,7 +552,7 @@ def claim(id, n):
         return {}
     active = S["jobs"].active()
     busy = {j["node"] for j in active if j["status"] == "busy"}
-    if id in busy:
+    if id in busy or not limits.permits(len(busy) + 1, limits.current(S)["parallel"]):
         return {}
     for j in active:
         if (
@@ -519,7 +564,7 @@ def claim(id, n):
         r = S["runs"][j["run"]]
         if not scheduling.matches(j, r, id, n):
             continue
-        engine = scheduling.eligible_engine(j, n, S)
+        engine = scheduling.assignment_engine(j, r, id, n, S)
         if engine is None:
             continue
         others = [
@@ -557,6 +602,9 @@ def claim(id, n):
         ):
             continue
         p = prompt(r, j, engine)
+        if len(dump(p).encode()) > 18 * LIMIT:
+            stop(r, "Prompt exceeds the worker transport size. Split the input.")
+            return {}
         budget.account(S, engine, n)
         j.update(
             status="busy",
@@ -576,6 +624,7 @@ def claim(id, n):
             kind=j["kind"],
             mode=r["mode"],
             expected_files=r.get("expected_files", []),
+            proposal_files=limits.current(S)["proposal_files"],
             lookup=r.get("lookup"),
             sum_values=r.get("sum_values", False),
             skill=j.get("skill", ""),
@@ -727,6 +776,11 @@ def worker(a, key):
             S["tickets"].get(ticket, 0) > now() and id not in S["nodes"],
             "配对包已失效，请重新生成",
         )
+        enrolled = sum(not v.get("revoked") for v in S["nodes"].values())
+        check(
+            limits.permits(enrolled + 1, limits.current(S)["workers"]),
+            "Worker limit reached.",
+        )
         del S["tickets"][ticket]
         for v in S.get("rtc_keys", {}).values():
             if v["ticket"] == ticket:
@@ -756,6 +810,9 @@ def worker(a, key):
             recipes=ws.names(d.get("recipes", [])),
             skills=ws.names(d.get("skills", [])),
             os=str(d.get("os", ""))[:32],
+            awake=d.get("awake")
+            if d.get("awake") in ("on", "off", "unavailable")
+            else "",
             load=load,
             name=str(d["name"])[:80],
             engines=ws.names(d["engines"]),
@@ -851,8 +908,23 @@ def valid_project(root):
     )
 
 
+def set_hold(r, held):
+    check(type(held) is bool and r["status"] == "working", "No pending assignment.")
+    if r.get("held", False) != held:
+        r["held"] = held
+        event(("Paused task · " if held else "Resumed task · ") + r["id"])
+
+
 def admin(a):
+    global PROJECT_EPOCH
     op = a["op"]
+    if op == "limits":
+        if a.get("defaults") is True:
+            return limits.DEFAULTS.copy()
+        policy = limits.update(S, a)
+        if a.get("values"):
+            event("Updated permissions and limits")
+        return policy
     if op == "budget":
         if "cap" in a:
             if "previous" in a:
@@ -941,7 +1013,9 @@ def admin(a):
     if op == "asset_catalog":
         from itertools import islice
 
-        return list(islice(ws.project_files(S["project"]), 2500))
+        return list(
+            islice(ws.project_files(S["project"]), limits.current(S)["catalog"] or None)
+        )
     if op == "catalog":
         return catalog(S["project"])
     if op == "pair":
@@ -973,21 +1047,26 @@ def admin(a):
             not endpoint or re.fullmatch(r"[A-Za-z0-9.:-]{1,253}", endpoint),
             "请输入可路由的主机地址，无需协议和端口",
         )
-        limits = budget.policy(S, a.get("cap", S["cap"]), a.get("unlimited_ollama"))
+        dispatch_limits = budget.policy(
+            S, a.get("cap", S["cap"]), a.get("unlimited_ollama")
+        )
         if endpoint:
             network.validate_host(endpoint)
         if str(root) != S["project"]:
             S["grants"] = {}
+            PROJECT_EPOCH = object()
         S.update(
             project=str(root),
             auto=bool(a["auto"]),
             memory=str(a["memory"])[:5000],
-            **limits,
+            **dispatch_limits,
             endpoint=endpoint,
         )
         event("设置已保存，适用于后续任务")
     elif op == "pause":
         S["paused"] = not S["paused"]
+    elif op == "hold":
+        set_hold(S["runs"][a["id"]], a.get("held"))
     elif op in ("disable", "revoke"):
         n = S["nodes"][a["id"]]
         if op == "revoke":
@@ -1028,7 +1107,12 @@ def admin(a):
             if r.get("sample"):
                 return admin(dict(op="sample"))
             check(r["root"] == S["project"], "请先切回原项目")
-            return {"id": start(r)}
+            phone = (
+                dict(ref=r["phone"], engines=r.get("phone_engines", {}))
+                if r.get("phone")
+                else None
+            )
+            return {"id": start(r, phone=phone)}
         elif op == "show":
             name = r.get("result_dir", "")
             if (
