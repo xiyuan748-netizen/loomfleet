@@ -52,6 +52,18 @@ def cli(argv=None):
         sub.add_parser(name)
     for name in ("inspect", "cancel", "again", "merge", "diff"):
         sub.add_parser(name).add_argument("id", help="Run identifier")
+    prefs = sub.add_parser(
+        "agents", help="List or enable model adapters on this computer"
+    )
+    group = prefs.add_mutually_exclusive_group()
+    group.add_argument(
+        "--allow", nargs="+", help="Replace the allowed engines in priority order"
+    )
+    group.add_argument(
+        "--disable-all", action="store_true", help="Disable model tasks on this worker"
+    )
+    prefs.add_argument("--name", help="Display name for this worker")
+    prefs.add_argument("--model", help="Installed Ollama model")
     undo = sub.add_parser("undo", help="Restore the pre-delivery files if unchanged")
     undo.add_argument("id")
     undo.add_argument("--confirm", action="store_true", required=True)
@@ -124,6 +136,20 @@ def cli(argv=None):
     from . import lifecycle, node
     from . import mesh as m
 
+    if cmd == "agents":
+        from . import agents
+
+        changes = dict(
+            name=args.name,
+            model=args.model,
+            allow=[] if args.disable_all else args.allow,
+        )
+        if any(v is not None for v in changes.values()):
+            result = agents.update(node.folder(), changes)
+        else:
+            result = agents.inventory(node.local_config())
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 0
     if cmd == "doctor":
         from .diagnostics import doctor
 

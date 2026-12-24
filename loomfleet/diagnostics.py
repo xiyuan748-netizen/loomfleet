@@ -29,13 +29,15 @@ def doctor():
         )
     try:
         info = node.info()
-        engines = ", ".join(info["engines"][1:])
+        from . import agents
+
+        status = agents.inventory(node.local_config())
+        detected = ", ".join(status["detected"]) or "None"
+        active = ", ".join(status["active"]) or "None"
         record(
             "model_cli",
-            "ok" if engines else "info",
-            f"Detected {engines}. Login not checked."
-            if engines
-            else "No AI CLI detected. Model-free tools are available.",
+            "ok" if status["active"] else "info",
+            f"Detected {detected}. Enabled {active}. Login not checked. Model-free tools remain available.",
         )
         record("tools", "ok", ", ".join(info["recipes"]))
     except (ValueError, KeyError, OSError, TypeError) as error:

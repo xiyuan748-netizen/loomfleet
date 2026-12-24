@@ -16,7 +16,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import __version__, network, recipes
+from . import __version__, agents, network, recipes
 from . import mesh as m
 from . import workspace as ws
 
@@ -91,17 +91,12 @@ def init(inv):
 
 
 def local_config():
-    p = folder() / "tools.json"
-    return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+    return agents.load(folder())
 
 
 def info():
     tools = local_config()
-    engines = ["builtin"]
-    for name in ("codex", "claude", "ollama"):
-        if shutil.which(name) and (name != "ollama" or tools.get("model")):
-            engines.append(name)
-    engines += ws.names(list(tools.get("agents", {})))
+    engines = ["builtin", *agents.inventory(tools)["active"]]
     return dict(
         name=tools.get("name") or platform.node() or "worker",
         version=__version__,
@@ -251,6 +246,9 @@ def execute(j, call, tmp, stop):
         return recipe(j, call, tmp, stop)
     if eng == "builtin":
         return m.dump(dict(digest=m.sha(p.encode()), summary="Round trip verified"))
+    m.check(
+        eng in agents.inventory(tools)["active"], "Engine is disabled on this worker."
+    )
     if j.get("skill"):
         p = tools["skills"][j["skill"]] + "\n" + p
     if eng == "codex":

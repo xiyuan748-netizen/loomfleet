@@ -1,12 +1,15 @@
 """Scheduler eligibility and human-readable queue reasons, with no network I/O."""
 
-AUTO = ("codex", "claude", "ollama")
 ONLINE_FOR = 30
 
 
 def eligible_engine(job, node):
     available = node.get("engines", ())
-    choices = AUTO if job["engine"] == "auto" else [job["engine"]]
+    choices = (
+        [k for k in available if k not in ("builtin", "auto")]
+        if job["engine"] == "auto"
+        else [job["engine"]]
+    )
     matches = [name for name in choices if name in available]
     if len(matches) > 1 and job["attempt"] and matches[0] == job.get("used"):
         return matches[1]

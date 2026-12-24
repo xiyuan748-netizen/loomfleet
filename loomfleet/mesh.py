@@ -828,6 +828,13 @@ def valid_project(root):
 
 def admin(a):
     op = a["op"]
+    if op in ("agents", "set_agents"):
+        from . import agents
+
+        local = ROOT / "local"
+        if op == "agents":
+            return agents.inventory(agents.load(local))
+        return agents.update(local, a)
     if op == "health":
         return dict(
             version=__version__,

@@ -193,3 +193,85 @@ def test_control_boundaries(fleet):
             assert c.getresponse().status == 404
     finally:
         c.close()
+
+
+def test_two_offline_adapters_plan_ask_verify_and_deliver(fleet, tmp_path):
+    """Scripted protocol fixtures, no network model requests or vendor accounts."""
+    cli, boot, profile, *_ = fleet
+    project = tmp_path / "studio"
+    project.mkdir()
+    (project / "input.txt").write_text("Factual note", encoding="utf-8")
+    script = tmp_path / "adapter.py"
+    script.write_text(
+        "import json,sys\n"
+        'body=sys.stdin.buffer.read().decode("utf-8")\n'
+        'data=json.loads(body.rsplit("\\n",1)[1])\n'
+        'assert data["files"]=={"input.txt":"Factual note"}\n'
+        'if "executed_tasks" in data:\n'
+        '    answer={"ok":len(data["proposed_files"])==2,"summary":"Validated both files"}\n'
+        'elif data["task"]=="Business report":\n'
+        '    answer={"tasks":["@numbers totals","@copy narrative"]}\n'
+        'elif data["task"]=="@numbers totals":\n'
+        '    assert sys.argv[1]=="analyst"\n'
+        '    answer={"edits":{"result.json":"{\\"total\\":12}"},"summary":"Total ready"}\n'
+        'elif data["task"]=="@copy narrative":\n'
+        '    assert sys.argv[1]=="writer"\n'
+        '    if data.get("teammate_reply")=="12":\n'
+        '        answer={"edits":{"summary.md":"Total 12"},"summary":"Draft ready"}\n'
+        '    else:answer={"ask":"What is the total?"}\n'
+        "else:\n"
+        '    assert data["task"]=="What is the total?"\n'
+        '    answer={"summary":"12"}\n'
+        "print(json.dumps(answer))\n",
+        encoding="utf-8",
+    )
+    boot("--no-worker", "--project", project)
+    ids = []
+    for engine, skill in (("analyst", "numbers"), ("writer", "copy")):
+        node = tmp_path / engine
+        folder = node / "local"
+        folder.mkdir(parents=True)
+        config = dict(
+            agents={engine: [sys.executable, str(script), engine]},
+            skills={skill: "Finish your assignment"},
+        )
+        (folder / "tools.json").write_text(json.dumps(config), encoding="utf-8")
+        invite = tmp_path / (engine + ".invite.json")
+        cli("invite", invite)
+        cli("join", invite, "--once", home=node)
+        cli("worker", home=node, background=True)
+        ids.append(json.loads((folder / "node.json").read_text(encoding="utf-8"))["id"])
+    run = json.loads(
+        cli(
+            "run",
+            "Business report",
+            "--workers",
+            *ids,
+            "--files",
+            "input.txt",
+            "--verify",
+            "syntax",
+            "--wait",
+            "--timeout",
+            25,
+        )
+    )
+    assert run["status"] == "ready"
+    assert set(j["used"] for j in run["jobs"] if j["kind"] == "work") == {
+        "writer",
+        "analyst",
+    }
+    assert {j["kind"] for j in run["jobs"]} == {
+        "plan",
+        "work",
+        "help",
+        "review",
+        "recipe",
+    }
+    assert not (project / "summary.md").exists()
+    cli("merge", run["id"])
+    assert (project / "summary.md").read_text() == "Total 12"
+    assert json.loads((project / "result.json").read_text())["total"] == 12
+    cli("undo", run["id"], "--confirm")
+    assert not (project / "summary.md").exists()
+    assert (project / "input.txt").read_text() == "Factual note"
