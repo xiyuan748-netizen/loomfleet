@@ -1,6 +1,7 @@
 """Model-free tasks for ordinary project folders. Input files are never executed."""
 
 import ast
+import codecs
 import csv
 import hashlib
 import json
@@ -40,6 +41,32 @@ def text(f):
     return f.read_text(encoding="utf-8-sig")
 
 
+def csv_encoding(f):
+    with f.open("rb") as stream:
+        sample = stream.read(32768)
+    if sample.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return "utf-16"
+    if b"\0" in sample:
+        raise ValueError("Choose a text CSV or .xlsx workbook.")
+    try:
+        codecs.getincrementaldecoder("utf-8-sig")().decode(sample, final=False)
+        return "utf-8-sig"
+    except UnicodeDecodeError:
+        codecs.getincrementaldecoder("gb18030")().decode(sample, final=False)
+        return "gb18030"
+
+
+def delimiter(header, suffix):
+    if suffix == ".tsv":
+        return "\t"
+    # Count parsed header cells, respecting quoted delimiters.
+    widths = {}
+    for separator in (",", ";", "\t", "|"):
+        row = next(csv.reader([header], delimiter=separator), [])
+        widths[separator] = len(row)
+    return max(widths, key=widths.get)
+
+
 def tables(f):
     if f.suffix.lower() == ".xlsx":
         with zipfile.ZipFile(f) as z:
@@ -72,29 +99,64 @@ def tables(f):
                     ),
                 )
         return
-    with f.open(encoding="utf-8-sig", newline="") as stream:
-        rows = csv.reader(stream, delimiter="\t" if f.suffix.lower() == ".tsv" else ",")
+    if f.suffix.lower() not in (".csv", ".tsv", ".txt"):
+        raise ValueError("Use CSV, TSV or XLSX for the table check.")
+    encoding = csv_encoding(f)
+    with f.open(encoding=encoding, newline="") as stream:
+        sep = delimiter(stream.readline(65536), f.suffix.lower())
+        stream.seek(0)
+        rows = csv.reader(stream, delimiter=sep, strict=True)
         header = next(rows, [])
+        if not header or len(header) > 16384:
+            raise ValueError("Expected a header with 1-16384 columns.")
         missing = [0] * len(header)
+        samples = [[] for _ in header]
         odd = []
         total = 0
+        odd_count = 0
         for row in rows:
             total += 1
-            if len(row) != len(header) and len(odd) < 100:
-                odd.append(rows.line_num)
+            if len(row) != len(header):
+                odd_count += 1
+                if len(odd) < 100:
+                    odd.append(rows.line_num)
             for i in range(len(header)):
                 if i >= len(row) or not row[i].strip():
                     missing[i] += 1
+                    if len(samples[i]) < 5:
+                        samples[i].append(rows.line_num)
         yield (
             "data",
             dict(
                 rows=total,
                 columns=len(header),
-                duplicates=[k for k, v in Counter(header).items() if v > 1],
+                headers=header,
+                delimiter=sep,
+                encoding=encoding,
+                blank_headers=[
+                    i + 1 for i, name in enumerate(header) if not name.strip()
+                ],
+                duplicates=[
+                    k
+                    for k, v in Counter(name.strip() for name in header).items()
+                    if v > 1
+                ],
                 empty_by_column=missing,
+                empty_sample_lines=samples,
+                width_mismatch_count=odd_count,
                 width_mismatch_lines_first_100=odd,
             ),
         )
+
+
+def locale_paths(obj, prefix=""):
+    for key, value in obj.items():
+        escaped = key.replace("\\", "\\\\").replace(".", "\\.")
+        path = (prefix + "." if prefix else "") + escaped
+        if isinstance(value, dict) and value:
+            yield from locale_paths(value, path)
+        else:
+            yield path
 
 
 def digest(f):
@@ -148,7 +210,7 @@ def run(name, manifest, source, out):
             obj = json.loads(text(f))
             if not isinstance(obj, dict):
                 raise ValueError("locales expects top-level JSON dictionaries")
-            for k in obj:
+            for k in locale_paths(obj):
                 groups[k].append(p)
     if name == "syntax" and "parsed" not in data.values():
         raise ValueError("no .py or .json inputs")

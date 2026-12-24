@@ -943,7 +943,16 @@ def admin(a):
             check(r["root"] == S["project"], "请先切回原项目")
             return {"id": start(r)}
         elif op == "show":
-            ws.show(folder(r))
+            name = r.get("result_dir", "")
+            if (
+                re.fullmatch(r"result-[a-f0-9]{16}", name)
+                and (folder(r) / name).is_dir()
+            ):
+                ws.show(folder(r) / name)
+            elif (folder(r) / "delivery").is_dir():
+                ws.show(folder(r) / "delivery")
+            else:
+                ws.show(folder(r))
         else:
             f = folder(r) / "changes.diff"
             return dict(diff=f.read_text(encoding="utf-8") if f.exists() else "")
@@ -1009,4 +1018,4 @@ def call(a):
     conn.close()
     if resp.status != 200:
         raise ValueError(json.loads(b)["error"])
-    return b if a["op"] == "pair" else json.loads(b)
+    return b if a["op"] in ("pair", "export") else json.loads(b)

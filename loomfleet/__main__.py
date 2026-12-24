@@ -52,6 +52,14 @@ def cli(argv=None):
         sub.add_parser(name)
     for name in ("inspect", "cancel", "again", "merge", "diff"):
         sub.add_parser(name).add_argument("id", help="Run identifier")
+    for name in ("preview", "export"):
+        artifact = sub.add_parser(name)
+        artifact.add_argument("id")
+        artifact.add_argument(
+            "--path", help="Returned filename, optional for single outputs"
+        )
+        if name == "export":
+            artifact.add_argument("destination", type=Path)
     prefs = sub.add_parser(
         "agents", help="List or enable model adapters on this computer"
     )
@@ -136,6 +144,19 @@ def cli(argv=None):
     from . import lifecycle, node
     from . import mesh as m
 
+    if cmd in ("preview", "export"):
+        data = m.call(dict(op=cmd, id=args.id, path=args.path))
+        if cmd == "preview":
+            print(
+                data["text"]
+                if data["kind"] == "text"
+                else json.dumps(data, ensure_ascii=False)
+            )
+        else:
+            with args.destination.open("xb") as f:
+                f.write(data)
+            print(f"Exported {len(data)} bytes.")
+        return 0
     if cmd == "agents":
         from . import agents
 

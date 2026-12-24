@@ -55,6 +55,11 @@ PREPARATIONS = threading.BoundedSemaphore(2)
 
 
 def request(data, key, local):
+    if local and data["op"] in ("preview", "export"):
+        from . import artifacts
+
+        result = artifacts.handle(data)
+        return result if isinstance(result, bytes) else m.dump(result).encode()
     if local and data.get("op") == "start" and data.get("mode") == "recipe":
         m.check(
             PREPARATIONS.acquire(blocking=False),
@@ -144,6 +149,12 @@ def application(local):
                     raw = await req.read()
                 data = decode(raw)
                 body = await asyncio.to_thread(request, data, key, local)
+                if local and data["op"] == "export":
+                    return web.Response(
+                        body=body,
+                        content_type="application/octet-stream",
+                        headers={**HEADERS, "Content-Disposition": "attachment"},
+                    )
                 return response(body)
             except TimeoutError:
                 return response({"error": "Request timed out"}, 408)

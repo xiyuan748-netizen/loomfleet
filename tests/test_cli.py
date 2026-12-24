@@ -107,6 +107,13 @@ def test_hub_lifecycle(fleet, tmp_path):
     )
     assert run["status"] == "done"
     assert json.loads(cli("history", "--limit", "1"))["runs"][0]["id"] == run["id"]
+    result = json.loads(cli("preview", run["id"]))
+    assert result["orders.csv"]["data"]["headers"] == ["id", "name"]
+    output = tmp_path / "saved-report.json"
+    cli("export", run["id"], output)
+    assert json.loads(output.read_text(encoding="utf-8")) == result
+    assert cli("export", run["id"], output, code=2)
+    assert cli("preview", run["id"], "--path", "../settings.json", code=2)
     report = json.loads(cli("run", "Document", "--mode", "report"))
     status = json.loads(cli("inspect", report["id"]))
     assert status["jobs"][0]["reason"] == "missing_model"

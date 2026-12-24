@@ -22,6 +22,7 @@ TOOLS = {
 ADMIN = {
     "mesh_status": ("state", {}),
     "mesh_inspect": ("inspect", {"id": STR}),
+    "mesh_preview": ("preview", {"id": STR, "path": STR}),
     "mesh_files": ("catalog", {}),
     "mesh_submit": (
         "start",
