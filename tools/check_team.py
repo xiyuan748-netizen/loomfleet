@@ -133,7 +133,11 @@ class Lab:
         self.stack.callback(stop, child)
         self.children[name] = child
 
-    def hub(self, op, *, conflict=False, **fields):
+    @staticmethod
+    def request_body(op, **fields):
+        return json.dumps({"op": op, **fields}).encode()
+
+    def hub(self, op, *, conflict=False, expected=200, **fields):
         config = json.loads((self.base / "hub/settings.json").read_bytes())
         with contextlib.closing(
             http.client.HTTPConnection(HOST, self.ui, timeout=12)
@@ -141,7 +145,7 @@ class Lab:
             conn.request(
                 "POST",
                 "/control",
-                json.dumps(dict(op=op, **fields)),
+                self.request_body(op, **fields),
                 headers={"Authorization": "Bearer " + config["admin"]},
             )
             response = conn.getresponse()
@@ -154,8 +158,8 @@ class Lab:
             )
             return
         require(
-            response.status == 200,
-            f"Hub operation {op} failed with HTTP {response.status}",
+            response.status == expected,
+            f"Hub operation {op} returned HTTP {response.status}, expected {expected}",
         )
         return raw if op == "pair_batch" else json.loads(raw)
 

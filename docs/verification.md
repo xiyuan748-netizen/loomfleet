@@ -117,6 +117,19 @@ python tools/check_team.py
 
 Look for order **1002** and a final `PASS`. To test a trusted 0.3.1 Mac app from the same checkout, use `python tools/check_team.py --app /path/to/Loomfleet.app`. The script has passed on Apple silicon with Python 3.11–3.14, Python 3.12 under Rosetta, the ARM64 Mac release, and an ARM64 Alpine guest. It reproduces the workflow locally. The routed virtual network was a separate lab test.
 
+### Permissions, files and transfer sizes
+
+The [permission check](../tools/check_permissions.py) on `main` starts a temporary local hub without any workers. It writes synthetic text files, stages proposals without merging them and removes the profile on exit. No model or browser is needed. Run one of the following commands from a trusted checkout.
+
+```sh
+python tools/check_permissions.py
+python tools/check_permissions.py --app /path/to/Loomfleet.app
+```
+
+The second command runs a trusted extracted Mac app. Look for a final `PASS`. The check tries both ends of all 15 ranges, 75 invalid edits and one stale save. It verifies that tightening a file policy takes effect immediately and increasing it still requires a fresh grant to read more bytes.
+
+The test searches 200 authorized files and checks the result count, line length, file picker and revocation. It stages a 31-file proposal and checks the exact serialized size. With business limits off, the hub must accept a 16 MiB text snapshot and a 4 MiB control request and refuse one extra byte in each case. The HTTP limit includes the full envelope. The snapshot check measures file selection only. Model prompts, responses and individual adapters have separate limits.
+
 ### Restart a test hub
 
 The [recovery check](../tools/check_recovery.py) creates a private temporary project with three worker processes and loopback ports. It checks each input snapshot, table audit, binary digest, targeted decimal lookup or JSON parse. It stops on a mismatch and removes its temporary profiles on exit.
