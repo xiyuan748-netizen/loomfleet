@@ -98,7 +98,7 @@ def init(inv):
                 current["cert"] == inv["cert"],
                 "Invitation certificate changed. Ask for a fresh invitation.",
             )
-            current.update(hosts=inv["hosts"], port=inv["port"])
+            current.update(hosts=network.nearby_first(inv["hosts"]), port=inv["port"])
             m.atomic(folder() / "node.json", m.dump(current))
             return
         # Only an unfinished enrollment can be superseded by a different ticket.
@@ -107,6 +107,7 @@ def init(inv):
             "Finish returning the previous result first.",
         )
     c = {k: inv[k] for k in ("ticket", "hosts", "port", "cert")}
+    c["hosts"] = network.nearby_first(c["hosts"])
     if "signal" in inv:
         c.update(
             rtc_key=inv["rtc_key"],

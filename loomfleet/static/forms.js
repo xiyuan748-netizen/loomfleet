@@ -410,9 +410,12 @@ on("disable", async (id) => {
   $("#sheet").close();
   await ctx.refresh();
 });
-on("invite", () => {
+on("invite", async () => {
   const b = ctx.board;
-  const addr = b.endpoint || t("Automatic LAN address", "自动选择局域网地址");
+  const candidates = await api("addresses").catch(() => null);
+  const addr = candidates
+    ? candidates.hosts.join(" · ")
+    : b.endpoint || t("Choose an address in settings", "请先在设置中选择地址");
   const items = [
     t(
       "Download one single-use invitation per computer.",

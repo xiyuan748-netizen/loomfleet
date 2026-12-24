@@ -46,7 +46,7 @@ def doctor():
     record(
         "interfaces",
         "ok" if local else "info",
-        f"{len(local)} private IPv4 candidates. Use --host to choose an address.",
+        f"{len(local)} LAN candidates. Use --host to choose an address.",
     )
     if m.CFG.exists():
         try:

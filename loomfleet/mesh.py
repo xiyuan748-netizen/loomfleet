@@ -829,6 +829,8 @@ def valid_project(root):
 
 def admin(a):
     op = a["op"]
+    if op == "addresses":
+        return dict(hosts=network.hosts(S["endpoint"]), port=PORT)
     if op in ("board", "browse_history", "sample", "grants", "preferences"):
         from . import console
 
