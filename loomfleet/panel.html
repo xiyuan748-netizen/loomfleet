@@ -1,0 +1,781 @@
+<!doctype html>
+<html lang="zh">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Loomfleet · 总控</title
+  ><style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f2f5f4;
+      color: #192539;
+      font:
+        14px/1.6 -apple-system,
+        BlinkMacSystemFont,
+        sans-serif;
+    }
+    header {
+      background: #0c2928;
+      color: white;
+    }
+    main,
+    nav {
+      max-width: 1280px;
+      margin: auto;
+      padding: 0 32px;
+    }
+    nav,
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    nav {
+      height: 74px;
+    }
+    nav b {
+      font-size: 21px;
+      letter-spacing: -0.5px;
+    }
+    nav span {
+      color: #aac0d3;
+    }
+    .end {
+      margin-left: auto;
+    }
+    h1 {
+      letter-spacing: -0.9px;
+      font-size: 29px;
+      letter-spacing: -0.6px;
+      margin: 0;
+    }
+    h2 {
+      font-size: 16px;
+      margin: 0;
+    }
+    small,
+    .muted {
+      color: #63748b;
+      font-size: 12px;
+    }
+    .bar {
+      margin: 28px 0 20px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 360px;
+      gap: 20px;
+    }
+    .box,
+    dialog {
+      background: white;
+      border: 1px solid #e1e6ec;
+      border-radius: 12px;
+      padding: 21px;
+      margin-bottom: 18px;
+      box-shadow: 0 2px 4px #152b4604;
+    }
+    button,
+    select,
+    input,
+    textarea {
+      font: inherit;
+      border: 1px solid #dae0e7;
+      border-radius: 8px;
+      background: #fff;
+      color: inherit;
+      padding: 8px 13px;
+      max-width: 100%;
+    }
+    button {
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+    }
+    button:hover {
+      filter: brightness(0.95);
+      border-color: #8fa8c0;
+    }
+    button:disabled {
+      opacity: 0.5;
+    }
+    button.primary {
+      background: #096452;
+      border-color: #096452;
+      color: white;
+    }
+    .ghost {
+      color: #345575;
+      font-size: 12px;
+      padding: 4px 8px;
+    }
+    .red {
+      color: #b44037;
+    }
+    .green {
+      color: #06785c;
+      background: #e4f7ef;
+    }
+    .tag {
+      display: inline-block;
+      border-radius: 6px;
+      padding: 3px 9px;
+      font-size: 12px;
+      white-space: nowrap;
+      background: #edf2fa;
+      color: #425e85;
+    }
+    .done {
+      background: #e5f8ee;
+      color: #007857;
+    }
+    .working {
+      color: #175dd0;
+      background: #e8f1ff;
+    }
+    .failed {
+      color: #b44037;
+      background: #fff1e9;
+    }
+    .ready {
+      color: #9f5c00;
+      background: #fff2db;
+    }
+    textarea,
+    input[type="text"] {
+      width: 100%;
+      margin: 10px 0;
+      resize: vertical;
+    }
+    textarea:focus,
+    input:focus {
+      outline: 2px solid #8fb5e9;
+    }
+    .metric {
+      font-size: 24px;
+      font-weight: 650;
+    }
+    .sep {
+      height: 29px;
+      width: 1px;
+      background: #dde2e7;
+      margin: 0 9px;
+    }
+    .item {
+      border-top: 1px solid #edf0f4;
+      padding: 16px 0 0;
+      margin-top: 16px;
+      overflow-wrap: anywhere;
+    }
+    .node {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .node b {
+      font-size: 13px;
+    }
+    .icon {
+      border-radius: 11px;
+      background: #f0f5fb;
+      padding: 10px;
+      display: flex;
+      position: relative;
+    }
+    .dot {
+      background: #a4afbd;
+      width: 11px;
+      height: 11px;
+      border-radius: 100%;
+      border: 2px solid white;
+      position: absolute;
+      bottom: -1px;
+      right: 0;
+    }
+    .online {
+      background: #16ab7c;
+    }
+    details {
+      margin: 10px 0;
+    }
+    summary {
+      cursor: pointer;
+      color: #4a607b;
+      font-size: 13px;
+    }
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font:
+        13px/1.6 ui-monospace,
+        monospace;
+    }
+    .goal {
+      font-weight: 600;
+      max-width: 83%;
+    }
+    .job {
+      margin: 7px 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+    }
+    .job div {
+      flex: 1;
+    }
+    .time {
+      font-variant-numeric: tabular-nums;
+      color: #7a8aa2;
+      font-size: 11px;
+    }
+    .log {
+      padding: 9px 0;
+      font-size: 12px;
+      overflow-wrap: anywhere;
+      border-bottom: 1px solid #eef2f6;
+    }
+    #toast {
+      position: fixed;
+      bottom: 30px;
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: 90vw;
+      color: white;
+      background: #102640;
+      padding: 12px 22px;
+      border-radius: 12px;
+      z-index: 8;
+    }
+    dialog {
+      margin: auto;
+      max-width: min(92vw, 720px);
+      max-height: 84vh;
+      width: 650px;
+      color: inherit;
+    }
+    dialog::backdrop {
+      background: #0b213c66;
+    }
+    label {
+      display: block;
+      margin-top: 12px;
+    }
+    #files {
+      max-height: 300px;
+      overflow: auto;
+    }
+    #files label {
+      margin: 3px 0;
+    }
+    #goal {
+      border: none;
+      background: #f6f8fb;
+      margin: 16px 0;
+      padding: 15px;
+    }
+    #path {
+      overflow-wrap: anywhere;
+    }
+    .row select {
+      font-size: 12px;
+    }
+    p {
+      margin: 9px 0;
+    }
+    .minor {
+      padding: 8px 0;
+      color: #41536b;
+      font-size: 13px;
+    }
+    nav svg {
+      margin-right: 4px;
+    }
+    @media (max-width: 880px) {
+      .grid {
+        display: flex;
+        flex-direction: column;
+      }
+      main,
+      nav {
+        padding: 0 14px;
+      }
+      .bar {
+        margin: 18px 0;
+      }
+      .box {
+        padding: 15px;
+      }
+      nav span {
+        display: none;
+      }
+      .goal {
+        max-width: 75%;
+      }
+    }
+  </style>
+  <header>
+    <nav>
+      <svg width="33" height="33" viewBox="0 0 36 36">
+        <path
+          d="M6 26 18 6 30 26Z"
+          fill="none"
+          stroke="#71dccc"
+          stroke-width="3"
+        />
+        <g fill="#b3f9e6">
+          <circle cx="6" cy="26" r="5" />
+          <circle cx="18" cy="6" r="5" />
+          <circle cx="30" cy="26" r="5" />
+        </g></svg
+      ><b>Loomfleet</b><span> / &nbsp; 总控</span
+      ><span class="end" id="link">连接中</span
+      ><button
+        class="ghost"
+        onclick="location.search=location.search=='?zh'?'?en':'?zh'"
+      >
+        EN / 中</button
+      ><button class="ghost" onclick="settings()">项目与设置</button>
+    </nav>
+  </header>
+  <main>
+    <div class="bar row">
+      <h1>协作工作台</h1>
+      <div class="end row" id="numbers"></div>
+    </div>
+    <div class="grid">
+      <section>
+        <div class="box">
+          <div class="row">
+            <h2>下达任务</h2>
+            <button class="ghost end" onclick="choose()">
+              ＋ 选择项目文件
+            </button>
+          </div>
+          <div class="muted" id="path"></div>
+          <textarea
+            id="goal"
+            rows="4"
+            placeholder="描述目标和验收标准，例如：检查选中的模块，把问题和修复建议整理成报告。"
+          ></textarea>
+          <div id="selected" class="minor"></div>
+          <div class="row">
+            <select
+              id="mode"
+              onchange="$('recipe').hidden=this.value!='recipe'"
+            >
+              <option value="team">自动拆分与复核</option>
+              <option value="single">单任务与复核</option>
+              <option value="report">只读分析</option>
+              <option value="recipe">Recipe</option></select
+            ><input type="text" id="recipe" value="inventory" hidden />
+            <select id="engine">
+              <option value="auto">自动选择 Agent</option>
+              <option>codex</option>
+              <option>claude</option>
+              <option>ollama</option>
+            </select>
+            <select id="target" style="max-width: 155px"></select
+            ><button id="run" class="primary end" onclick="start()">
+              提交任务
+            </button>
+          </div>
+          <p class="muted">
+            仅将选中文本和团队记忆交给节点及模型。指定设备仅约束首步，其余工作自动分派。
+          </p>
+        </div>
+        <div class="box">
+          <div class="row">
+            <h2>任务与交付</h2>
+            <button
+              class="ghost end"
+              id="pause"
+              onclick="action('pause')"
+            ></button>
+          </div>
+          <div id="runs"></div>
+        </div>
+      </section>
+      <aside>
+        <div class="box">
+          <div class="row">
+            <h2>设备</h2>
+            <button class="primary end" onclick="pair()">＋ 下载配对包</button>
+          </div>
+          <div id="nodes"></div>
+          <div class="row" style="margin-top: 18px">
+            <button class="ghost" onclick="probe()">全员自检</button
+            ><button class="ghost" onclick="action('invalidate')">
+              作废未用邀请
+            </button>
+          </div>
+          <p class="muted" id="address"></p>
+        </div>
+        <div class="box">
+          <h2>活动记录</h2>
+          <div id="events"></div>
+        </div>
+      </aside>
+    </div>
+  </main>
+  <dialog id="modal">
+    <div class="row">
+      <h2 id="title"></h2>
+      <button class="ghost end" onclick="$('modal').close()">关闭</button>
+    </div>
+    <div id="body"></div>
+  </dialog>
+  <div id="toast" hidden></div>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      esc = (v) =>
+        String(v ?? "")
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;")
+          .replaceAll("'", "&#39;");
+    const key = location.hash.slice(1) || sessionStorage.mesh;
+    history.replaceState(null, "", location.pathname + location.search);
+    if (key) sessionStorage.mesh = key;
+    let s,
+      sel = [],
+      timer,
+      prev = "";
+    const status = {
+        waiting: "等待协助",
+        working: "执行中",
+        done: "完成",
+        ready: "待合并",
+        failed: "失败",
+        cancelled: "已取消",
+        queue: "排队",
+        busy: "执行中",
+        merging: "合并中",
+      },
+      kind = {
+        help: "协助",
+        plan: "规划",
+        work: "执行",
+        repair: "修正",
+        review: "复核",
+        probe: "校验",
+        recipe: "Recipe",
+      };
+    function toast(v) {
+      clearTimeout(timer);
+      $("toast").hidden = false;
+      $("toast").textContent = v;
+      timer = setTimeout(() => ($("toast").hidden = true), 4200);
+    }
+    async function api(op, a = {}) {
+      let r = await fetch("/control", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + key },
+        body: JSON.stringify({ ...a, op }),
+      });
+      if (!r.ok) throw Error((await r.json()).error);
+      return op == "pair" ? r.blob() : r.json();
+    }
+    window.onunhandledrejection = (e) => toast(e.reason.message);
+    function modal(t, b) {
+      $("title").textContent = t;
+      $("body").innerHTML = b;
+      $("modal").showModal();
+    }
+    const btn = (op, id, name) =>
+      '<button class="ghost" onclick="action(\'' +
+      op +
+      "','" +
+      id +
+      "')\">" +
+      name +
+      "</button>";
+    const tag = (v) => '<span class="tag ' + v + '">' + status[v] + "</span>",
+      tm = (t) =>
+        new Date(t * 1000).toLocaleTimeString("zh-CN", { hour12: false });
+    async function refresh() {
+      try {
+        s = await api("state");
+        $("link").textContent = "● 总控已连接";
+      } catch (e) {
+        $("link").textContent = "总控未连接，请从启动器进入";
+        return;
+      }
+      let nodes = Object.entries(s.nodes).filter(([k, n]) => !n.revoked),
+        online = (n) => s.now - n.last < 30;
+      let chk = JSON.stringify([
+        nodes.map(([k, n]) => [k, n.name, n.paused, n.engines, online(n)]),
+        s.runs,
+        s.jobs,
+        s.events,
+        s.project,
+        s.endpoint,
+        s.auto,
+        s.paused,
+        s.calls,
+      ]);
+      if (chk == prev) return;
+      prev = chk;
+      let opened = [...document.querySelectorAll("details[open]")].map(
+        (x) => x.id,
+      );
+      $("numbers").innerHTML =
+        '<b class="metric">' +
+        nodes.filter(([k, n]) => online(n)).length +
+        '</b> 在线设备 <i class="sep"></i><b class="metric">' +
+        s.runs.filter((r) => r.status == "working").length +
+        '</b> 进行中 <i class="sep"></i><b>' +
+        s.calls +
+        " / " +
+        s.cap +
+        "</b> 今日调用";
+      $("path").textContent =
+        s.project + " · " + (s.auto ? "复核通过自动合并" : "交付后手动合并");
+      $("pause").textContent = s.paused ? "恢复派单" : "暂停新派单";
+      $("address").textContent =
+        "局域网 " +
+        s.ip +
+        " · TCP " +
+        s.port +
+        (s.endpoint ? " · 自有入口 " + s.endpoint : "");
+      let t = $("target").value;
+      $("target").innerHTML =
+        '<option value="">动态分派</option>' +
+        nodes
+          .map(
+            ([k, n]) =>
+              '<option value="' + k + '">' + esc(n.name) + "</option>",
+          )
+          .join("");
+      $("target").value = s.nodes[t] ? t : "";
+      $("nodes").innerHTML = nodes
+        .map(
+          ([k, n]) =>
+            '<div class="item"><div class="node"><div class="icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#366192" stroke-width="1.7"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-5 0h10"/></svg><i class="dot ' +
+            (online(n) ? "online" : "") +
+            '"></i></div><div><b>' +
+            esc(n.name) +
+            "</b><br><small>" +
+            (k == s.local ? "总控 · " : "") +
+            (online(n) ? (n.paused ? "暂停" : "在线") : "离线") +
+            " · " +
+            esc(
+              n.engines.filter((x) => x != "builtin").join(" / ") || "仅自检",
+            ) +
+            '</small></div></div><details id="d' +
+            k +
+            '"><summary>设备详情</summary><small>' +
+            esc(n.arch) +
+            " · " +
+            n.cpu +
+            " 核 · " +
+            esc(
+              [k, n.os, ...(n.recipes || []), ...(n.skills || [])].join(" · "),
+            ) +
+            "</small><div>" +
+            btn("disable", k, n.paused ? "允许派单" : "暂停派单") +
+            " " +
+            (k == s.local ? "" : btn("revoke", k, "撤销授权")) +
+            "</div></details></div>",
+        )
+        .join("");
+      $("runs").innerHTML =
+        s.runs
+          .map(
+            (r) =>
+              '<div class="item"><div class="row"><div class="goal">' +
+              esc(r.goal) +
+              '</div><div class="end">' +
+              tag(r.status) +
+              "</div></div><small>" +
+              new Date(r.created * 1000).toLocaleString() +
+              " · " +
+              r.files.length +
+              " 个输入文件 · " +
+              esc(r.engine) +
+              "</small><p>" +
+              esc(r.summary) +
+              '</p><div class="red">' +
+              esc(r.error) +
+              '</div><details id="r' +
+              r.id +
+              '"><summary>分工与交付记录</summary>' +
+              s.jobs
+                .filter((j) => j.run == r.id)
+                .map(
+                  (j) =>
+                    '<div class="job">' +
+                    tag(j.status) +
+                    "<div>" +
+                    kind[j.kind] +
+                    " · " +
+                    esc(s.nodes[j.node]?.name || "等待可用设备") +
+                    " · " +
+                    esc(j.used || j.engine) +
+                    "<br>" +
+                    esc(j.task) +
+                    '<span class="red">' +
+                    esc(j.error) +
+                    "</span></div></div>",
+                )
+                .join("") +
+              r.parts.map((p) => "<pre>" + esc(p.summary) + "</pre>").join("") +
+              '</details><div class="row">' +
+              btn("diff", r.id, "查看差异") +
+              btn("show", r.id, "交付目录") +
+              (r.status == "ready" ? btn("merge", r.id, "合并") : "") +
+              (["working", "ready"].includes(r.status)
+                ? btn("cancel", r.id, "取消")
+                : r.mode == "proposal"
+                  ? ""
+                  : btn("again", r.id, "重新运行")) +
+              "</div></div>",
+          )
+          .join("") || '<p class="muted">尚未派单</p>';
+      opened.forEach((id) => {
+        if ($(id)) $(id).open = true;
+      });
+      $("events").innerHTML = s.events
+        .slice(0, 10)
+        .map(
+          (e) =>
+            '<div class="log"><span class="time">' +
+            tm(e.t) +
+            "</span> &nbsp;" +
+            esc(e.text) +
+            "</div>",
+        )
+        .join("");
+    }
+    async function action(op, id) {
+      if (
+        ["revoke", "invalidate", "merge", "cancel", "again"].includes(op) &&
+        !confirm("确认执行此操作？")
+      )
+        return;
+      let r = await api(op, { id });
+      if (op == "diff")
+        modal("文件差异", "<pre>" + esc(r.diff || "没有文件改动") + "</pre>");
+      await refresh();
+    }
+    async function pair() {
+      let b = await api("pair"),
+        a = document.createElement("a");
+      a.href = URL.createObjectURL(b);
+      a.download = "Loomfleet-" + Date.now() + ".invite.json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      toast("一机一包，首次配对有效期 24 小时。仅发给可信设备。");
+    }
+    async function probe() {
+      await api("start", { goal: "全员自检", mode: "probe" });
+      await refresh();
+    }
+    async function start() {
+      $("run").disabled = true;
+      try {
+        await api("start", {
+          goal: $("goal").value,
+          recipe: $("recipe").value,
+          mode: $("mode").value,
+          files: sel,
+          engine: $("engine").value,
+          target: $("target").value,
+        });
+        $("goal").value = "";
+        selected([]);
+        await refresh();
+      } finally {
+        $("run").disabled = false;
+      }
+    }
+    function selected(arr) {
+      sel = arr;
+      $("selected").textContent = arr.length
+        ? arr.join(" · ")
+        : "未选文件，仅发送任务描述和团队记忆";
+    }
+    async function choose() {
+      let paths = await api("catalog");
+      modal(
+        "授权本次输入",
+        '<p class="muted">最多 50 个 UTF-8 文本，共 1 MiB。不要选择含密钥或隐私的文件。</p><input type="text" placeholder="筛选文件名" oninput="filterFiles(this.value)"><div id="files">' +
+          paths
+            .map(
+              (p) =>
+                '<label><input type="checkbox" value="' +
+                esc(p) +
+                '" ' +
+                (sel.includes(p) ? "checked" : "") +
+                "> " +
+                esc(p) +
+                "</label>",
+            )
+            .join("") +
+          '</div><button class="primary" onclick="pick()">确认选择</button>',
+      );
+    }
+    function filterFiles(q) {
+      document
+        .querySelectorAll("#files label")
+        .forEach(
+          (l) =>
+            (l.style.display = l.textContent
+              .toLowerCase()
+              .includes(q.toLowerCase())
+              ? "block"
+              : "none"),
+        );
+    }
+    function pick() {
+      selected(
+        [...document.querySelectorAll("#files input:checked")].map(
+          (x) => x.value,
+        ),
+      );
+      $("modal").close();
+    }
+    function settings() {
+      modal(
+        "项目与设置",
+        '<label>项目绝对路径<input type="text" id="project" value="' +
+          esc(s.project) +
+          '" oninput="$(\'auto\').checked=false"></label><label><input id="auto" type="checkbox" ' +
+          (s.auto ? "checked" : "") +
+          '> 复核后自动合并文件到项目</label><p class="muted">仅对可信项目启用。复核由模型完成，不会运行项目测试。</p><label>团队记忆 · 随每次任务共享<textarea id="memory" rows="4">' +
+          esc(s.memory) +
+          '</textarea></label><label>每日模型调用上限（含规划、复核和重试） <input id="cap" type="number" min="0" max="500" value="' +
+          s.cap +
+          '"></label><label>可选自有地址 · 供新配对包使用<input type="text" id="endpoint" value="' +
+          esc(s.endpoint) +
+          '" placeholder="域名、IPv4 或 IPv6，无协议，TCP 48336"></label><button class="primary" onclick="saveSettings()">保存设置</button><p class="red" id="err"></p>',
+      );
+    }
+    async function saveSettings() {
+      try {
+        await api("settings", {
+          project: $("project").value,
+          auto: $("auto").checked,
+          cap: $("cap").value,
+          memory: $("memory").value,
+          endpoint: $("endpoint").value,
+        });
+        selected([]);
+        $("modal").close();
+        prev = "";
+        await refresh();
+      } catch (e) {
+        $("err").textContent = e.message;
+      }
+    }
+    selected([]);
+    refresh();
+    setInterval(refresh, 3500);
+  </script>
+</html>
