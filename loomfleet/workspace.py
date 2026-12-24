@@ -337,6 +337,8 @@ def access(a, node):
     g = m.S.get("grants", {}).get(a.get("grant"))
     m.check(
         g
+        and node in m.S["nodes"]
+        and not m.S["nodes"][node].get("revoked")
         and g["node"] == node
         and g["expires"] > m.now()
         and g["root"] == m.S["project"],
@@ -398,6 +400,10 @@ def access(a, node):
     rid = a["run"]
     m.check(rid in g["runs"] + g["resources"], "not in grant")
     r = m.S["runs"][rid]
+    if tool == "remote_preview":
+        from .artifacts import handle
+
+        return handle({"op": "preview", "id": rid, "path": a["path"]})
     if tool == "remote_get_diff":
         return m.admin({"op": "diff", "id": rid})
     if tool == "remote_get_logs":
