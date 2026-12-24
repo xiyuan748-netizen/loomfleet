@@ -140,6 +140,22 @@ python tools/check_console.py
 
 The browser scripts use temporary data and local ports. They cover the welcome page, one-time console links, pairing, switching limits, multi-file reports, exact lookups and download contents. The broader accessibility pass was performed separately. See [release checks](releasing.md) for portable packaging.
 
+### Android direct connection on loopback
+
+The [direct check](../tools/check_direct.py) runs the Android transport JavaScript in Chromium against a real Pion peer. It is on `main` after the 0.5.2 tag. On a machine with the [required Go version](../direct/go.mod), run these commands from a trusted checkout in a fresh Python environment.
+
+```sh
+python -m pip install -e ".[browser,test]"
+python -m playwright install chromium
+mkdir -p build
+(cd direct && go build -trimpath -mod=readonly -o ../build/loomfleet-peer .)
+python tools/check_direct.py --peer build/loomfleet-peer --delay 60
+```
+
+First-time setup can download dependencies. The check uses temporary profiles and loopback, with no STUN, relay or model calls. It waits one minute between preparing the phone response and returning it to the hub. It checks the approval prompt, rejects an unapproved worker and file, retrieves order **1002** once even after resubmission and verifies that revocation closes the connection. Omit `--delay 60` for immediate handoff.
+
+On macOS, substitute `--app /path/to/Loomfleet.app` for `--peer build/loomfleet-peer` to exercise a trusted, extracted 0.5.2 or newer bundle without building Go. Use `--chromium PATH` to select an existing browser. This test skips the camera, Android WebView, carrier network and routers.
+
 ## Operational limits
 
 No release test grants access to arbitrary applications, manages third-party subscription costs or guarantees that a reviewer is independent. Test your actual adapters, firewalls, sleep behavior, file sizes, update path and recovery procedure before relying on unattended operation. Check the [trust boundaries](../SECURITY.md) and [operator guide](operations.md).
