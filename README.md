@@ -1,105 +1,76 @@
 # Loomfleet
 
-**One project. Many computers.** Keep the working copy on your laptop, ask another machine's agent for a patch, and send just the scene files to a render box.
+**Run a team of AI agents and file tools on computers you own.** Keep the main project on one machine. Let a second Mac review a draft, a Linux box check data, or a Windows workstation run a tool it already has.
 
-[中文](README.zh-CN.md) · [Operator guide](docs/operations.md) · [Security](SECURITY.md) · [Checks](docs/ci/)
+[简体中文](README.zh-CN.md) · [Download 0.3.0](https://github.com/xiyuan748-netizen/loomfleet/releases/tag/v0.3.0) · [Operator guide](docs/operations.md) · [Verified scenarios](docs/verification.md) · [MIT](LICENSE)
 
-![Loomfleet dashboard with illustrative render, review and verification tasks](docs/console.png)
+![Three connected workers, five completed file checks and a shipment file waiting for approval](docs/console.png)
 
-*Console preview with example data. Early access for trusted teams. The hub is an ordinary computer you own.*
+*Real console with sample data. One Mac hosted three worker processes. Two ran a local model for drafting and review. The other checks used no model.*
 
-## Pick a first task
+## Start on one computer
 
-| Team | Try it with no model account |
+Download the archive for your OS and extract the whole folder. These builds include the runtime. No separate Python install, model account, SSH access or external coordination service is needed for the demo.
+
+| System | Download | Start |
+| --- | --- | --- |
+| macOS 13+ | [Apple silicon and Intel](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-macos-universal.zip) | Open **Loomfleet.app** |
+| Windows | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-windows-x64.zip) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-windows-arm64.zip) | Open **Start.cmd** |
+| Linux with glibc | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-linux-x64.tar.gz) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-linux-arm64.tar.gz) | Run `./Start.sh` |
+| Linux with musl | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-linux-x64-musl.tar.gz) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-linux-arm64-musl.tar.gz) | Run `./Start.sh` |
+
+**Early access for trusted computers.** Check the [SHA-256 sums](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/SHA256SUMS). The Mac bundle is ad hoc signed and has no Apple notarization. Windows packages are unsigned and have been tested under Wine only. If your system blocks a build, use the [source option](#from-source) within your organization's policy. [Upgrading from 0.2?](docs/operations.md#upgrade-from-02)
+
+1. Choose the **local demo**. Three isolated workers verify the same file and send back reports. The temporary project is removed afterward.
+2. Start a **hub** on the computer with your project. Run the sample check on its dashboard to see missing values and inconsistent rows in four example orders.
+3. Open **Settings** and select a dedicated project folder. Leave automatic changes off while you try it.
+
+## Add a computer
+
+1. On the hub, click **Invite**. Download one private invitation per worker. Each expires after 24 hours or first use.
+2. On the other machine, choose **Join**. Open the file, check the hub code through a separate trusted channel and confirm. Leave both apps running.
+3. Check **Workers** on the hub. Pick a file tool or enable a model on the computer that will run it. Reopen the launcher to resume a paired worker.
+
+The project computer hosts the queue and console. On a LAN, workers connect directly to it. Across networks you need a reachable address or your own signaling and forwarding setup. [Network options and limitations](docs/operations.md#networks)
+
+## What can the team do?
+
+| Request | How it works |
 | --- | --- |
-| Operations | Audit missing values and row widths in a CSV. Count formulas and populated cells in an XLSX. |
-| Editorial | Flag repeated paragraphs and unfinished notes in Word or Markdown. |
-| Research | Collect URLs and DOI references by source document, without fetching them. |
-| Localization | Find missing top-level keys across JSON translation files. |
-| Creative production | Group duplicate assets by file hash, or run a locally configured renderer. |
-| Engineering | Parse Python and JSON before merging, or supply a trusted build recipe. |
+| Which orders have no quantity? | Look up an empty `units` field, return `order_id` with source line numbers, export the matches. |
+| Check a report before handoff | Flag repeated lines and TODOs in Word or text, or index links and DOIs without fetching them. |
+| Check a creative asset folder | Group identical files by hash. Run an installed renderer through a locally defined recipe. |
+| Compare translations | Find missing top-level keys across JSON files. |
+| Ask for two design proposals | Share only a brief and project notes. Select the workers allowed to participate. |
+| Propose a change | Share selected text or grant scoped MCP access. Review a staged diff, check required outputs and run a verification tool before applying. |
+| Build on another OS | Explicitly request a filtered temporary clone. Workers reuse cached blocks and return the selected tool's outputs. |
 
-[See the seven built-in tools and their limits](docs/operations.md#built-in-tools). Bring other tools through local recipes. There is no industry-specific software requirement.
+[Eight built-in tools](docs/operations.md#built-in-tools) work without a model. The hub can route work to Codex CLI, Claude Code, local Ollama or your own adapter. In team mode, a planner can split work into up to 32 parts. Workers can request help and a reviewer can request repairs. A model can still make mistakes. Use exact lookups for exact answers.
 
-## Run the three-worker demo
+## Model access and costs
 
-Prefer a menu? Download the [source ZIP](https://github.com/xiyuan748-netizen/loomfleet/archive/refs/heads/main.zip), extract it and open **Start.cmd** on Windows, **Start.command** on macOS or run `python3 start.py` on Linux. Choose **4**. This requires Python 3.11+ with venv and internet access for the initial dependency install. If a launch script is blocked, run `python3 start.py` from the extracted directory.
+Models are off on fresh workers. Each computer's owner selects its adapters. A cloud provider may receive selected content and charge the account on that machine.
 
-Python 3.11+ on macOS, Linux or Windows. With [uv](https://docs.astral.sh/uv/):
+On a fresh hub, compatible local Ollama workers can run without a daily limit. Other models share 60 steps per day by default. **Overview → Model steps today → Limits** lets you choose a different number, pause model dispatch or remove the limit altogether. Planning, work, review and retries count separately. File tools are exempt. [How counting works](docs/operations.md#model-limits)
+
+## From source
+
+With Git and Python 3.11+ in an active virtual environment, run the following. The initial dependency install needs internet access.
 
 ```sh
-uvx --from git+https://github.com/xiyuan748-netizen/loomfleet loomfleet demo
-```
-
-Or clone and install in a virtual environment:
-
-```sh
-git clone https://github.com/xiyuan748-netizen/loomfleet
+git clone --branch v0.3.0 --depth 1 https://github.com/xiyuan748-netizen/loomfleet.git
 cd loomfleet
 python -m pip install .
 loomfleet demo
+loomfleet open
 ```
 
-The demo starts a loopback hub and three real worker processes, checks that they received the same bytes, returns an inventory artifact, then removes the temporary fleet. It uses no model, credentials or external coordination service.
-
-## Connect two computers
-
-Install the same version on each. In one terminal on the computer that owns your project, start the hub. Pass the LAN address other computers can reach.
+Prefer a terminal? Run `loomfleet hub --project ./examples` from the checkout. In a second terminal with the same environment, try this query.
 
 ```sh
-loomfleet hub --project ./your-project --host YOUR_LAN_IP
+loomfleet run "Which orders need a quantity?" --files orders.csv --lookup units "" order_id --wait
 ```
 
-A local console opens. In another terminal, create a private invitation for one trusted worker. Give each worker its own file. Do not commit or post it.
+Open the result in the console. In the sample sheet, **order 1002 on line 3** has no quantity. No model call is involved.
 
-```sh
-loomfleet invite studio.invite.json
-```
-
-Transfer the file privately. On the second computer:
-
-```sh
-loomfleet join studio.invite.json
-```
-
-Leave the two processes running. Back on the hub:
-
-```sh
-loomfleet run "Check all online workers" --mode probe --wait
-loomfleet run "Inventory this input" --recipe inventory --files README.md --wait
-```
-
-Use a filename that exists in your project. To pin the inventory to a particular worker, append `--target NODE_ID`. Find IDs with `loomfleet status`. After a restart, resume an enrolled device with `loomfleet worker`.
-
-## Choose what leaves the project computer
-
-| Use case | What the worker gets | What comes back |
-| --- | --- | --- |
-| Ask a question | Brief, shared notes and optional selected text | Report and review |
-| Change code | Selected text or an expiring MCP grant | A diff against the original bytes |
-| Run a local tool | A manifest of authorized files and missing blocks | Output artifacts and execution summary |
-| Rebuild a workspace | An explicit filtered clone in a disposable directory | Outputs from an owner-configured recipe |
-
-With a signed-in Codex or Claude Code CLI, try `loomfleet run "Review the installation instructions for missing steps" --mode report --files README.md --wait`. The default team mode asks a planner for up to 32 independent tasks. A worker can ask a peer for advice. A reviewer can request up to two repairs. Changes wait for owner approval by default. Model review is distinct from passing tests.
-
-## Where to go next
-
-- [Give a remote MCP client access to two files](docs/operations.md#workspace-grants)
-- [Render with Blender, check a Unity project or register your own tool](docs/operations.md#recipes)
-- [Use a network you control, WebRTC or a self-hosted relay](docs/operations.md#networks)
-- [Run an encrypted checkpoint or a warm standby](docs/operations.md#recovery)
-
-**Limits.** Trusted peers only. Workers see assigned input, and cloud models may process it. Keep credentials out of your workspace. No arbitrary remote shell API. Recipe programs can execute project code with the worker user's privileges. No automated WAN setup. One active project owner, no distributed consensus. See the [trust model](SECURITY.md) before enabling tools.
-
-## Develop
-
-```sh
-python -m pip install -e ".[test,rtc]"
-python -m pytest -q
-python -c "from loomfleet.demo import demo; demo(30)"
-```
-
-The scale check exercises 30 processes on one host. It does not measure 30 physical machines, model throughput or internet latency. Pull requests that include a minimal reproducer and tests are especially useful. [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)
-
-
-[Verification notes](docs/verification.md) · [Inactive CI templates](docs/ci/)
+[Setup and troubleshooting](docs/operations.md) · [Trust boundaries](SECURITY.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)

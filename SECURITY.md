@@ -1,12 +1,24 @@
 # Trust and disclosure
 
-Loomfleet is experimental software for machines under one trust boundary. It has not undergone an independent security audit.
+Loomfleet 0.3 is an early release for computers within one trust boundary. It has not had an independent security audit. Use a dedicated, least-privileged account and disposable inputs during evaluation. Do not rely on it for untrusted tenants, hostile projects or unattended high-impact decisions.
 
-- A paired device can receive project content, influence model output, and spend local model quota. A compromised controller can dispatch any enabled recipe with adversarial file inputs. Run workers under a restricted OS user or disposable environment. Do not run as administrator.
-- The attached file filters are a convenience, not secret detection. Inspect the project before cloning. A prompt is not a sandbox. Disable cloud agents if inputs must remain local. Local changes to symlinks or directories during an operation are outside the threat model.
-- Use the local dashboard only on a trusted workstation. Invitations, console launch URLs, backup keys, service files, local credentials, database, caches and model logs are private. Worker TLS uses the certificate distributed in the private invitation. Plan fresh enrollment before certificate expiry. The relay is experimental. Use private infrastructure.
-- Revoke devices on the hub. Delete local caches separately when retiring hardware. Revocation cannot recall files already seen by a peer. Reusing an old backup can restore revoked identities.
-- Keep manual merge enabled for unfamiliar work. Long or repeated tasks can incur fees. The call limit counts scheduled model jobs and is not a spending limit.
+## Report privately
 
-For sensitive issues, use GitHub private vulnerability reporting if available. Otherwise open a minimal issue requesting a private channel, without exploit details, credentials, data or active addresses.
+[Report a vulnerability to the maintainers](https://github.com/xiyuan748-netizen/loomfleet/security/advisories/new). Include the affected version, platform, impact and a minimal example using synthetic data. Please omit credentials, live addresses, invitation files and private documents. Do not disclose sensitive details in an issue, pull request, screenshot or public log.
 
+## Before connecting a worker
+
+- Download from the [project releases](https://github.com/xiyuan748-netizen/loomfleet/releases). Compare the file digest with the release manifest. A matching checksum can detect corruption. It does not independently authenticate the publisher. The macOS bundle lacks Developer ID signing and notarization. Windows packages are unsigned.
+- Keep the dashboard on the hub. Its browser links, sessions and on-disk operator credential have administrative access. Use the lock control when leaving the console. A person with access to the OS account can still read the profile.
+- Each invitation is a private, single-use enrollment credential with a 24-hour window. Inspect it and compare the hub certificate code independently. Allow only expected worker traffic. Plan a new enrollment before the two-year hub certificate expires.
+- The hub can send data to paired workers and run any enabled recipe with supplied inputs. Workers can affect results and consume resources. Use only machines, tools and projects you trust. The network and file scope controls do not isolate OS processes.
+- **Model permissions are local to each machine.** Review old configurations and explicitly set the adapter list. Cloud agents may send selected content, project notes and outputs to a provider. A local service, proxy, plugin or tool can have its own network policy. Dispatch limits cannot enforce a billing ceiling. Set provider controls independently.
+- Minimize shared paths. Use `--workers` to constrain every stage. A first-stage target alone does not restrict subsequent review. Scope grants to the specific worker, file set and time window needed. Keep the hub's operator MCP server private.
+- Treat all tool inputs, instructions, model output, archives and returned artifacts as untrusted until reviewed. A file name filter cannot identify every secret. A recipe may execute embedded project code. Do not change the project directory structure, links or mount points while an operation is running.
+- Protect backups, keys, caches, worker state, diagnostic output and logs. The profile contains private credentials. Use OS permissions and encrypted storage. Keep backup keys separate from their archives. A restored backup may restore old permissions and revoked identities.
+
+## If a device or invitation is lost
+
+Stop assigning sensitive work. In **Workers**, expire unused invitations, revoke the device and review active grants, previously shared files and pending proposals. Review and rotate any exposed credentials at their source. A lost hub profile may require a fresh identity and re-enrollment. Revocation cannot recall data already shared. Remove stale copies from equipment you control before reusing or retiring it.
+
+See the [operator guide](docs/operations.md) for network, migration and recovery procedures.

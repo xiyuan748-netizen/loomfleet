@@ -1,15 +1,25 @@
-# Contribute
+# Contributing to Loomfleet
 
-A useful first contribution is a reproducible example on a new OS or a test for lost connections.
+A useful first contribution is a reproducible example on an untested system, a better error message for a failed connection or a regression test for a lost worker. Real examples from operations, research, writing, design and engineering are welcome.
 
-1. Run `python -m pip install -e ".[test,rtc]"` in a fresh environment.
-2. Run `python -m pytest -q` and `loomfleet demo`.
-3. Include operating system, Python version and expected output. For UI changes, include a screenshot with synthetic data.
-4. Never include a real invitation, worker name, private address or project file. See [security](SECURITY.md).
+## Reproduce first
 
-Use a small focused pull request. Changes to the wire protocol should document compatibility, expiry, retry and ownership rules.
+Use a trusted checkout with Python 3.11+ in a new virtual environment. Keep test data separate from real projects. The fast path requires no model credentials.
 
+```sh
+python -m pip install -e ".[test]"
+python -m pytest -q
+loomfleet demo --burst
+```
 
-## CI templates
+To use the locked dependency set, run `uv sync --locked --extra test` followed by `uv run --locked --extra test python -m pytest -q`. For the optional transport, install `.[rtc]` and run `loomfleet demo --workers 2 --rtc`.
 
-The workflows in [docs/ci](docs/ci/) are inactive templates. Maintainers with workflow permission can place them in .github/workflows to activate the OS matrix and optional builds.
+## Make the change easy to verify
+
+- State the task, how to reproduce it and what should happen. Keep unrelated changes in separate pull requests.
+- Cover success, failure and recovery for queue or storage changes. Document compatibility, expiry and ownership when changing a protocol.
+- For UI changes, check English and Simplified Chinese, wide and narrow layouts, keyboard focus, light and dark modes. Attach only synthetic data. The [test guide](docs/verification.md) includes browser commands.
+- For packaging changes, follow the [release checklist](docs/releasing.md). Report the OS and CPU, and distinguish real hardware from virtual machines and compatibility layers.
+- Never post an invitation, project file, worker name, address, launch URL, token, model log or diagnostic dump. Report sensitive problems through [private disclosure](SECURITY.md).
+
+Please follow the [community guidelines](CODE_OF_CONDUCT.md). Contributions to this repository use the [MIT license](LICENSE).

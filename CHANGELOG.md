@@ -1,0 +1,29 @@
+# Changelog
+
+## 0.3.0 · 2026-12-24 · Preview
+
+### Start and connect
+
+- Open a universal macOS desktop launcher or use a portable Windows or Linux folder. The terminal menu and source installation remain available.
+- Try three local workers without accounts. Enroll a computer with a private invitation, compare the hub code and resume after a network interruption.
+- Bring over an offline 0.2 profile without overwriting the original. Review [migration details](docs/operations.md#upgrade-from-02) before starting the new app.
+
+### Delegate and verify
+
+- Use a bilingual console with searchable history, queue explanations, worker permissions, task evidence and verified downloads.
+- Look up CSV or TSV rows with line numbers and optional decimal sums. Find missing cells, duplicate headers and uneven records. Download the complete match list.
+- Require specific deliverable files, literal text or an exact excerpt. Inspect review evidence and test output separately. Preview changes and undo an unchanged delivery.
+- Restrict every stage to selected worker IDs, apply a project `.loomignore` and use a temporary cache for new worker file tasks.
+
+### Control cost and data
+
+- Set a shared daily limit above 500, pause new model dispatch, exempt compatible local Ollama workers or remove the daily cap. Show used, excluded and remaining steps.
+- Fresh workers require explicit model permission. Compatible local Ollama steps are unlimited by default on new hubs. Existing limits survive upgrades. Review previously enabled adapters before reconnecting.
+- Separate local console sessions from worker TLS. Use one-time browser links, lock the dashboard and revoke invitations.
+- Store run and job records incrementally. Stream encrypted checkpoints, verify restores before publication and retain support for older backups.
+
+[Validation and limitations](docs/verification.md) · [Operator guide](docs/operations.md)
+
+## 0.2.0 · 2026-12-24 · Preview
+
+Initial public MIT release with a Python CLI, LAN pairing, agent assignments, scoped workspace grants, file recipes, an experimental forwarding path and recovery tools.

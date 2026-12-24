@@ -1,57 +1,78 @@
 # Loomfleet
 
-在一台电脑上保管项目，其他电脑按需领取任务。执行端可以只收到几份文件，也可以在临时目录重建经筛选的工作副本。
+**一台电脑保管项目，其他电脑按需接单。** 让另一台 Mac 复核文稿，让 Linux 主机核对数据，或把需要特定软件的工作交给装有它的 Windows 电脑。各台电脑可以使用不同的 Agent，无需预先复制整个项目。
 
-[English](README.md) · [操作手册](docs/operations.md) · [安全边界](SECURITY.md)
+[English](README.md) · [下载 0.3.0](https://github.com/xiyuan748-netizen/loomfleet/releases/tag/v0.3.0) · [中文上手指南](docs/getting-started.zh-CN.md) · [验证记录](docs/verification.md) · [MIT 许可证](LICENSE)
 
-![工作台示例数据](docs/console.png)
+![三台执行设备在线，五项文件任务已完成，一份发货文件待确认](docs/console.zh-CN.png)
 
-## 不写代码也能先试
+*实测截图使用示例数据。三个执行进程在同一台 Mac 上运行，两个进程用本地模型完成生成和复核，另外五项文件任务无需模型。*
 
-下载[源码包](https://github.com/xiyuan748-netizen/loomfleet/archive/refs/heads/main.zip)，解压。Windows 打开 Start.cmd，macOS 打开 Start.command，Linux 执行 `python3 start.py`。需要 Python 3.11+ 和 venv，首次安装依赖需要联网。选 4 运行演示，选 1 打开总控。
+## 先用一台电脑试
 
-想检查实际数据，可把项目切到源码中的 examples 文件夹，在「本地工具」选择「检查表格」，勾选 orders.csv，提交后在交付目录查看报告。第 3 条记录缺一列，另外一条记录缺销量。可换成自己的非敏感样例。
+下载对应系统的压缩包，完整解压到本机磁盘。便携版已包含运行环境，无需另装 Python。演示不需要模型账号、SSH 或外部协调服务。
 
-内置七个工具可做 CSV 数据质量检查和 Excel 结构统计、Word 文档初检、研究资料链接索引、素材查重、翻译键对照、代码语法检查及文件清单。专业软件通过固定命令接入。表格工具不计算公式，文档工具不判断事实真伪。
+| 操作系统 | 下载 | 启动方式 |
+| --- | --- | --- |
+| macOS 13 及以上 | [Apple 芯片和 Intel 通用版](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-macos-universal.zip) | 打开 **Loomfleet.app** |
+| Windows | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-windows-x64.zip) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-windows-arm64.zip) | 双击 **Start.cmd** |
+| Linux，glibc | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-linux-x64.tar.gz) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-linux-arm64.tar.gz) | 运行 `./Start.sh` |
+| Linux，musl | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-linux-x64-musl.tar.gz) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-linux-arm64-musl.tar.gz) | 运行 `./Start.sh` |
 
-## 先用一台电脑体验
+这是供可信设备试用的预发布版。请核对 [SHA-256 校验值](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/SHA256SUMS)。Mac 版仅做了本地临时签名，尚未通过 Apple 公证。Windows 版未签名，目前仅在 Wine 下验证了命令行。若系统阻止打开，请遵循所在组织的安全要求，也可选择[源码安装](#从源码运行)。
 
-支持 Python 3.11 及以上。已安装 uv 时可运行以下命令。
+1. 首次打开选「体验本机演示」。三个独立进程会收到同一份示例文件、核对内容并回传结果。演示退出时清理临时目录。
+2. 选择这台电脑做总控，在工作台点击「运行示例质检」。先看四条示例订单中哪些有空值、哪些缺列。
+3. 打开「设置」，选择专用项目目录并保存。初次使用时建议保留手动确认。
+
+**旧版用户**先阅读[旧总控升级步骤](docs/getting-started.zh-CN.md#从旧版升级)，保留原设备配对和历史记录。
+
+## 接入另外两台电脑
+
+1. 在总控点击「邀请」，给每台电脑各下载一份邀请文件，通过私密渠道分别传递。每份只可首次配对一次，24 小时后过期。
+2. 在另外两台电脑上打开程序，选择加入，导入邀请。通过独立可信渠道核对总控识别码，然后确认连接。
+3. 保持程序运行。总控「设备」页会显示在线状态。可以直接派发文件任务，需要模型时再由每台电脑的机主选择允许使用的 Agent。
+
+项目电脑同时负责调度，无需另买服务器。局域网可直连，跨网需要可访问的地址或自己的信令与转发节点。总控关机时，依赖它的新任务会等待。[网络条件与常见问题](docs/getting-started.zh-CN.md#连接不上时)
+
+## 适合哪些工作
+
+| 需求 | 处理方式 |
+| --- | --- |
+| 找出哪些订单没填销量 | 表格查找，筛选 `units` 为空的记录，返回 `order_id`、原始行号和完整明细 |
+| 交稿前初检 | 标出 Word 或文本中的重复行与待办项，按文档整理链接和 DOI |
+| 整理设计素材 | 按文件内容查重，或调用已配置的本地渲染工具 |
+| 多语言校对 | 比较不同语言的 JSON 顶层键，找出缺少的条目 |
+| 讨论方案 | 仅提供任务描述和共享备注，指定可以参与的设备 |
+| 修改代码或文档 | 选择输入文件或发放限时 MCP 授权，验收文件清单、检查差异后写回 |
+| 跨平台构建 | 明确选择临时克隆，通过缓存只传缺少的数据块，回传指定工具的产物 |
+
+内置[八个文件工具](docs/operations.md#built-in-tools)。如需模型，可以接入 Codex CLI、Claude Code、本机 Ollama 或自定义适配器。团队模式最多拆成 32 个并行分工，执行端可向同伴求助，复核后可要求返工。涉及精确数值或查表时优先用内置工具。
+
+## 一天能用多少次
+
+新设备默认关闭模型。首次创建的总控默认允许兼容的本地 Ollama 不限次数，其他模型全队每天共享 60 步。升级保留旧配置。
+
+在 **工作台 → 今日模型步骤 → 调整上限** 可选择所有模型不限次数、只让本地 Ollama 不限、设置共享上限或暂停模型派发。规划、执行、复核和重试分别计数，文件工具不占用额度。云模型仍可能收到所选内容并按账号计费。详见[计数与费用](docs/getting-started.zh-CN.md#计数与费用)。
+
+## 从源码运行
+
+准备 Git、Python 3.11 及以上版本，激活虚拟环境后运行以下命令。首次安装依赖需要联网。
 
 ```sh
-uvx --from git+https://github.com/xiyuan748-netizen/loomfleet loomfleet demo
-```
-
-也可在虚拟环境中下载源码安装。
-
-```sh
-git clone https://github.com/xiyuan748-netizen/loomfleet
+git clone --branch v0.3.0 --depth 1 https://github.com/xiyuan748-netizen/loomfleet.git
 cd loomfleet
 python -m pip install .
 loomfleet demo
+loomfleet open
 ```
 
-演示会在本机运行总控和三个独立执行进程，完成配对、校验和成果回传，再清理测试目录。无需模型账号。
-
-## 让另一台电脑加入
-
-两边安装同一版本。项目电脑运行以下命令，把地址替换成实际内网 IP。控制台只在这台电脑打开。
+如果使用命令行，可在源码目录执行 `loomfleet hub --project ./examples`，另开同一环境的终端执行以下查询。
 
 ```sh
-loomfleet hub --project ./your-project --host YOUR_LAN_IP
+loomfleet run "哪些订单没填销量" --files orders.csv --lookup units "" order_id --wait
 ```
 
-点击「下载配对包」，或另开终端执行 `loomfleet invite studio.invite.json`。每台电脑用一份邀请，24 小时内完成首次配对。请私下传输，切勿公开。
+在总控查看结果。示例表的第 3 行缺少销量，对应订单号 **1002**，无需调用模型。
 
-在执行电脑上运行 `loomfleet join studio.invite.json`，保持运行。以后可用 `loomfleet worker` 重连。若需登录启动，先用 `loomfleet join studio.invite.json --once`，再运行 `loomfleet autostart`。不要同时运行两个相同身份的执行进程。
-
-总控点「全员自检」。检查真实在线数量。打开「项目与设置」选择专用项目目录。模型任务需要在执行端登录 Codex CLI、Claude Code 或配置本地模型。默认手动合并。没有选择文件时，模型只收到任务说明和共享记忆。固定首个执行节点不限制后续复核节点。
-
-## 使用范围
-
-- 远程 MCP 授权有时限，可按文件授权阅读和提出修改。代码合并前会检查版本冲突。
-- 工具任务需要执行端事先配置固定命令。支持二进制分块缓存、临时克隆和独立交付。不要在有秘密的电脑上运行不可信项目。
-- 网络默认使用 TLS 直连。可选自建信令与中继。跨网能否直连取决于路由和防火墙。
-- 备份和接管需要额外配置。备用机模式依赖支持可靠排他锁的共享存储。默认关闭。
-- 这是早期版本。原 AgentMesh 的旧邀请不能用于此版本。暂未提供 Apple 公证或 Windows 签名。当前安装方式以 Python 包为准。
-
+[运行手册](docs/operations.md) · [使用边界](SECURITY.md) · [更新记录](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md)

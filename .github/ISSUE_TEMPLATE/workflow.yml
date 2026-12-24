@@ -1,0 +1,27 @@
+name: Workflow request / 使用场景
+description: Tell us what your team should be able to do. 描述期望完成的工作。
+title: "[Workflow] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please use fictional examples and omit company names, credentials and private files.
+        请使用虚构样例，不要上传真实资料、邀请或凭据。
+  - type: textarea
+    id: job
+    attributes:
+      label: What should the computers do together? / 需要协作完成什么？
+      placeholder: "An editor checks a long report on one computer and wants a second computer to validate all cited files."
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Devices and sharing constraints / 设备和共享范围
+      description: Which files may leave the project computer? Which tools must stay local?
+  - type: textarea
+    id: success
+    attributes:
+      label: How will you recognize a correct result? / 怎么验收结果？
+    validations:
+      required: true

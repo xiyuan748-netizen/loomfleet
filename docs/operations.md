@@ -1,97 +1,261 @@
 # Operator guide
 
+[Get started](../README.md) · [中文指南](getting-started.zh-CN.md) · [Trust boundaries](../SECURITY.md) · [Verification](verification.md)
+
 ## Lifecycle
 
-Start the project computer with `loomfleet hub --project /absolute/path --host ADDRESS`. A second invocation against a running hub is unsupported. Use one dedicated project directory. Its working files stay in place. Controller state, private keys, snapshots, logs and results live under `~/.loomfleet`. Set `LOOM_HOME` before starting to relocate this directory. Keep it outside the project. Do not point a hub at your home directory.
+Keep the app, private profile and dedicated project in separate directories. Only the hub needs the main working copy. Pick a small project with no sensitive data first. Do not use a home folder as the project.
 
-`loomfleet panel` opens the local dashboard. Use **Invite worker** or `loomfleet invite NAME.invite.json` on the hub. The enrollment window is 24 hours. On the worker run `loomfleet join NAME.invite.json --once`, then delete the invitation. Run `loomfleet worker` in the foreground or use `loomfleet autostart` with the installed package. Remove the user login entry with `loomfleet stop-service`. Windows uses Startup at next login, Linux needs user systemd, and macOS uses launchd. Never share a node directory between processes. A controller starts a local worker unless passed `--no-worker`.
+The examples use the installed `loomfleet` command. Portable equivalents are `./loomfleet` in the extracted Linux directory, `.\loomfleet.cmd` on Windows and `./Loomfleet.app/Contents/MacOS/Loomfleet --cli` on macOS. The CLI on macOS can also be used from a persistent install location. Run CLI commands from a directory you trust.
 
-The default worker directory is `LOOM_HOME/local`. To join another hub from the same computer, select a fresh `LOOM_NODE` before joining and use it for every command on that identity. In PowerShell use `$env:LOOM_NODE = "C:\Fleet\second"`. In a POSIX shell use `export LOOM_NODE="$HOME/fleet-second"`.
+| Task | Command |
+| --- | --- |
+| Open the browser launcher | `loomfleet open` |
+| Use a terminal menu | `loomfleet menu` |
+| Identify the role of this profile | `loomfleet identity` |
+| Check this install | `loomfleet doctor` |
+| Start the project computer | `loomfleet hub --project ./examples` |
+| Reopen the local console | `loomfleet panel` |
+| Check an active hub or its workers | `loomfleet health` or `loomfleet status` |
+| Test the connected workers | `loomfleet run "Check workers" --mode probe --wait` |
+
+Substitute the path to your project for `./examples`. To run without launching a browser use `--headless`. To stop the hub from handling assignments itself, add `--no-worker`. One hub owns a profile. Restart the same hub without `--project` to keep the saved location. The console only listens on the hub's loopback interface. Its launch link is single-use. Lock the console when you leave and use `panel` to open a new session.
+
+The default private profile is `~/.loomfleet`. To relocate it, set `LOOM_HOME` before starting or put `--home PATH` before the subcommand on every invocation. This directory contains credentials, history, staged outputs and cache. The default worker directory is `LOOM_HOME/local`. A separate worker identity requires a fresh `LOOM_NODE` or a fresh profile and consistent use of that location. Never run two processes with the same worker identity.
+
+### Pairing
+
+On the hub, use **Invite** or issue one private JSON file per device.
+
+```sh
+loomfleet invite studio.invite.json
+```
+
+Keep invitations outside your project. Transfer the file privately to one worker. On that worker, inspect the address and compare the displayed hub code with the owner by a separate trusted channel **before** joining. The CLI join command accepts the invitation without an extra prompt.
+
+```sh
+loomfleet inspect-invite studio.invite.json
+loomfleet join studio.invite.json
+```
+
+The enrollment window is 24 hours. After joining, delete the invitation from both ends. Leave the worker running. Use `loomfleet worker` to reconnect after quitting. In the dashboard, **Workers → Check connections** runs a probe. Each machine needs a network path to the hub. See [networks](#networks).
+
+For an optional per-user worker at login, pair once with `loomfleet join studio.invite.json --once`, then run `loomfleet autostart` from a persistent installation. Run `loomfleet stop-service` to remove the login entry. Windows starts on the next sign-in, Linux requires user systemd, and macOS uses launchd. Stop the foreground worker first. Do not also start a GUI worker with the same identity. Remove the entry before changing the install path or migrating a profile.
+
+## Upgrade from 0.2
+
+Finish or cancel active work, make a separate project backup, stop the previous program and prevent any old login item from restarting it. Closing a browser tab does not stop a terminal process. On a fresh Mac install, the app recognizes profiles created by the old Loomfleet desktop wrapper. Choose **Import the hub** or **Import the worker**. Existing users of a custom profile can use the CLI.
+
+```sh
+loomfleet --home ./new-profile import-profile ./previous-profile --check
+loomfleet --home ./new-profile import-profile ./previous-profile
+loomfleet --home ./new-profile hub
+```
+
+Use absolute paths for ongoing operation. For an imported worker, replace the final `hub` with `worker`. The check stages a temporary copy and performs validation without installing a profile. The actual destination must be fresh and separate. Allow free space for the copied profile. The old profile stays in place. **Never run the original and the copy at the same time.**
+
+A hub import keeps the existing project path, worker identities, saved limits, task history and referenced file blocks. It resets automatic changes, grants, outstanding invitations and local operator sessions. Re-enable local adapters explicitly. An imported worker keeps its pairing. Custom local recipes and model access need to be configured again. Other machines keep their own permissions. Upgrade those too, especially before using newer tools. A legacy worker may lack the local-model indicator and will consume the shared limit.
+
+If using a 0.2 profile in place, the first 0.3 database upgrade saves its previous database in `pre-v3.sqlite`. This covers the database only. Before going back, stop the new instance and use the old complete profile with a matching copy of the project. Check for identities that were revoked since that backup. Prior AgentMesh installations and invitations use a separate format.
+
+## Model limits
+
+A model step is charged to the hub counter when it assigns work. A plan, two independent jobs and one review add four steps. A retry counts again. The provider may bill several requests, one request or none for a step. File checks, direct MCP reads and connection probes do not consume model steps. A custom recipe that itself calls a paid service is outside this counter.
+
+Use **Overview → Model steps today → Limits**, or run one of the following on the active hub.
+
+| Policy | Example |
+| --- | --- |
+| Inspect today's total, remaining steps and adapter counts | `loomfleet budget` |
+| Exempt compatible local Ollama workers and cap all other adapters, the fresh-profile default | `loomfleet budget --limit 60 --except-local` |
+| Share one limit, including Ollama | `loomfleet budget --limit 3000` |
+| Remove the daily limit for all enabled adapters | `loomfleet budget --unlimited` |
+| Stop assigning model steps and keep file tools available | `loomfleet budget --pause` |
+
+Limits apply across workers. A zero limit pauses model dispatch even on local workers. A lower limit will leave already assigned work running. Raising or removing a limit can allow queued work to start immediately. A policy change recomputes usage from the day's counters and does not reset them. Counts reset at midnight on the hub's local clock. Provider fees and throttling still apply. Configure spending controls with the account owner.
+
+## Assign work
+
+Models are opt-in on each fresh worker. Install the CLI and log in locally for Codex or Claude Code. For Ollama, start your local service and prepare a model before using Loomfleet. **Find models** reads the local inventory without pulling anything. Choose one and explicitly allow the adapter. The local adapter accepts a loopback HTTP endpoint only and rejects advertised cloud models. Check the model service and its own settings before relying on offline operation.
+
+```sh
+loomfleet agents
+loomfleet local-models
+loomfleet agents --model MODEL_NAME --allow ollama
+loomfleet agents --disable-all
+```
+
+Treat the lines as separate examples. `--allow` replaces the complete ordered list, for example `--allow codex claude`. `--disable-all` affects future model calls on this worker. Inspect the state on the machine you changed. Tool detection does not validate credentials or subscription status.
+
+Use `--workers ID1 ID2` to restrict **all** stages, including review. `--target ID` pins only the first assignment. The default mode is `team`. A planner may request 1–32 parallel tasks. A worker can request advice, and review can lead to bounded repairs. A second assignment may run on the same physical computer. A separate review is no guarantee of independent judgment.
+
+```sh
+loomfleet run "List unclear instructions" --mode report --files brief.md --wait
+loomfleet run "Quote the first sentence exactly" --mode report --files brief.md --extract --wait
+loomfleet run "Draft a short summary in review.md" --mode single --files brief.md --deliver review.md --wait
+```
+
+A model task can use selected text or just a brief and shared project notes. `--extract` requires a verbatim passage in the input. `--deliver` defines the exact list of required nonempty text files. `--contains` requires a literal in the output. Repeat the last two options to specify multiple requirements. Use `--verify syntax` for Python or JSON, or specify another suitable verification recipe. The exit status is the check. A successful diagnostic report can still describe data errors.
+
+Each queued step has a default waiting limit of 24 hours. Change it with `--queue-timeout SECONDS`. A CLI `--wait` has its own timeout, 1,800 seconds by default. CLI exit 124 leaves the task active. Find the ID with `loomfleet history`, then use `loomfleet inspect RUN_ID` or `loomfleet cancel RUN_ID`. Use `loomfleet again RUN_ID` to submit a fresh run only when repeating the work is safe.
+
+## Review and delivery
+
+The hub stages proposed changes by run. Check the evidence and `loomfleet diff RUN_ID` before using `loomfleet merge RUN_ID`. Existing text must match the version the proposal used. Changing the project, modifying files, or narrowing the file policy can prevent delivery. Use `loomfleet undo RUN_ID --confirm` only after review. Undo checks that the delivered bytes still match before reverting. Individual file replacements are atomic. An entire multi-file change can still be interrupted. Check the project and delivery history after a crash. Keep independent versioned backups.
+
+Normal model inputs are limited to 50 UTF-8 files of up to 256,000 bytes each and 1 MiB combined. A proposal can include up to 30 text files with a 1 MiB serialized limit. The controller parses Python and JSON changes before accepting them. A syntactically valid proposal can still be wrong. Keep automatic delivery off for unfamiliar work.
 
 ## Workspace grants
 
-1. Find the enrolled worker ID with `loomfleet status`. On the hub, run the following example against a project containing README.md.
-2. On the worker, give its MCP client the command below, replacing GRANT_ID with the returned ID. Use a separate terminal from the worker loop.
+Find an enrolled worker ID with `loomfleet status`. On the hub, grant a small set of paths for a limited time. This example assumes a project containing `README.md`.
 
 ```sh
 loomfleet grant WORKER_ID --files README.md --write notes.md --ttl 1800
+```
+
+On that worker, configure an MCP client to run the following stdio server with the returned grant ID. Keep the worker running separately.
+
+```sh
 loomfleet mcp --grant GRANT_ID
 ```
 
-A grant is bound to a worker identity, project path and expiry. Revoke on the hub with `loomfleet drop GRANT_ID`. Existing edit targets must also be listed as readable. Add `--resources RUN_ID` only to share that run's logs, diffs and rendered outputs. Bare `loomfleet mcp` is the hub operator interface and has wider access. Never export it as a remote service.
+A grant is bound to a worker identity, project and expiry. Revoke it on the hub with `loomfleet drop GRANT_ID`. Existing edit targets must also be readable. Add `--resources RUN_ID` only to share that run's logs, diffs and rendered outputs. Add `--test syntax` to allow a specific check. Bare `loomfleet mcp` is the hub operator interface and has wider access. Never export that interface as a remote service.
 
 | Tool | Contract |
 | --- | --- |
-| remote_list_files / remote_get_structure | Granted paths and sizes only |
-| remote_read_file / remote_search_code | UTF-8 bytes as text with SHA-256, or literal search |
-| remote_apply_patch | Full new texts in edits, matching SHA-256 values or the string new in base. Returns a staged run ID. |
-| remote_get_diff / remote_get_logs | Staged differences and run summaries |
-| remote_run_tests | Runs an explicitly granted test recipe once per proposal. Otherwise only parses Python and JSON. |
-| remote_screenshot | Existing PNG artifact up to 4 MiB. No desktop capture. |
-
-A normal agent task sees up to 50 selected UTF-8 files, each up to 256,000 bytes and 1 MiB combined. A proposal can include up to 30 text files. Each run stages changes independently. Conflicting versions block merge. File replacement is atomic per path. The entire merge is not a transaction. There is no automatic asset-level lock in Unity. Keep versioned backups.
+| `remote_list_files` and `remote_get_structure` | Granted paths and sizes |
+| `remote_read_file` and `remote_search_code` | UTF-8 text with SHA-256, or literal search |
+| `remote_apply_patch` | Full new texts in `edits`, matching SHA-256 values or the string `new` in `base`. Returns a staged run ID. |
+| `remote_get_diff` and `remote_get_logs` | Differences and run summaries for allowed resources |
+| `remote_run_tests` | Runs an explicitly granted test recipe once per proposal. Without that permission it only parses staged Python and JSON. |
+| `remote_screenshot` | Retrieves an existing PNG artifact up to 4 MiB. It cannot capture the desktop. |
 
 ## Built-in tools
 
-Select **Local tools** in the dashboard or run the following on a hub started with `--project ./examples`. Open **Artifacts** to see the JSON report. All these tools are deterministic and do not use a model.
+Use **New task** on the dashboard or issue the following commands on a hub started with `--project ./examples`. Each runs without a model account. The empty argument in the lookup example must reach the CLI as an empty string. Use the dashboard if your shell removes empty arguments.
 
 ```sh
 loomfleet run "Find incomplete rows" --recipe table-audit --files orders.csv --wait
+loomfleet run "Which orders need a quantity?" --files orders.csv --lookup units "" order_id --wait
+loomfleet run "Total units in the East" --files orders.csv --lookup region East units --sum-values --wait
 loomfleet run "Flag draft text" --recipe editorial --files brief.md --wait
 ```
 
-| Recipe | Inputs and output |
+| Tool | Inputs and output |
 | --- | --- |
-| table-audit | CSV/TSV row lengths and missing values by column. XLSX stores counts per sheet, including formula cells, without evaluating formulas. |
-| editorial | UTF-8 or DOCX. Lists duplicate paragraphs, long lines and TODO markers. No semantic proofreading. |
-| sources | Text or DOCX. Groups URLs and DOI patterns by file. No network lookups. |
-| duplicates | Files of any allowed type. Lists identical SHA-256 groups. |
-| locales | JSON dictionaries. Compares top-level keys, without interpreting values. |
-| syntax | Python and JSON parse check. Marks other files skipped and fails if none can be checked. |
-| inventory | Byte size and SHA-256 for each file. |
+| `table-audit` | CSV/TSV uneven widths, missing values by column and line samples. XLSX counts by sheet without evaluating formulas. |
+| `lookup` | One CSV/TSV with distinct headers. Case-sensitive match after trimming surrounding spaces. Return one column with original line numbers and optional decimal sum. |
+| `editorial` | UTF-8 or DOCX. Flags repeated lines, long lines and TODO markers. |
+| `sources` | Text or DOCX. Indexes URLs and DOI patterns by file without fetching them. |
+| `duplicates` | Identical file groups by SHA-256. No deletion. |
+| `locales` | Missing top-level keys across JSON dictionaries. |
+| `syntax` | Parses Python and JSON. Other formats are skipped. Fails when no file can be checked. |
+| `inventory` | Byte size and SHA-256 for each file. |
 
-Use `--verify syntax` on a model task to withhold merge until the staged inputs plus proposed edits pass the recipe. A failed check retries, then feeds back into bounded repair. Other recipe names work too. Test exit status is the gate, not the contents of a report. On a workspace grant, specify `--test syntax` to let the worker enqueue one test per proposal through MCP. Select a test recipe only if you trust it with the granted files.
+For this dataset, the lookup returns order 1002 on line 3. The East total is 3. Missing trailing cells count as empty. Blank lines do not match. Multiline records use the ending line. Summation requires plain decimal values on every matched row. The preview shows at most 100 matches. `matches.jsonl` contains the full list up to 128 MiB. Split larger inputs.
+
+Use the result panel or issue `loomfleet preview RUN_ID --path lookup.json`. To save the complete matches to a new file, run `loomfleet export RUN_ID ./matches.jsonl --path matches.jsonl`. Text previews are limited to 256 KiB, and managed exports to 32 MiB. For larger outputs use the hub's local results folder under `runs/RUN_ID/result-*`. Review output files before opening them in external tools.
 
 ## Recipes
 
-A worker owner creates `tools.json` in the worker directory. See [examples/tools.json](../examples/tools.json). Use absolute executable paths when they are not on PATH. Standard input for custom model adapters is the task prompt. Return one JSON object on stdout in the format requested by the prompt. Example keys:
+On a trusted worker, put `tools.json` in its local worker directory. See the [example](../examples/tools.json). Install required applications separately and use absolute paths. Test commands in a disposable environment first.
 
 ```json
 {
-  "model": "your-local-ollama-model",
-  "agents": {"internal": ["/opt/my-agent", "--json"]},
-  "skills": {"review": "Trace data flow before proposing a fix."},
-  "recipes": {"check": {"argv": ["/opt/trusted/check-project", "{input}", "{output}"], "timeout": 300}}
+  "name": "Data worker",
+  "enabled_agents": [],
+  "cache_mib": 512,
+  "max_input_mib": 8192,
+  "agents": {"internal": ["/opt/company/agent", "--json"]},
+  "skills": {"review": "Trace the reported figures to the input data."},
+  "recipes": {"check": {"argv": ["/opt/company/check", "{input}", "{output}"], "timeout": 300}}
 }
 ```
 
-Select a custom model with `--engine internal`. Skills are short local prompt instructions, never uploaded executable plugins. The planner can route to a named skill with an @name task prefix. Missing capabilities stay queued. The worker reports CPU count, OS, load where available and configured tools. Dispatch favors available workers and has a short load preference, without GPU reservation.
+An empty `enabled_agents` list leaves model adapters off. A local recipe in `recipes` is callable as soon as it is registered. Standard input for a custom model adapter is the requested prompt. Return a JSON object on stdout using the requested format. Enable the adapter locally with `loomfleet agents --allow internal`, then select it on the hub with `--engine internal`. Older manually configured adapters without an explicit allowlist may already be enabled. Review permissions after upgrading. A skill is a local instruction that the planner can reference with an `@name` prefix.
+
+A recipe runs locally defined arguments in a temporary directory. The job description is never evaluated as a shell command. The configured tool receives input and output paths and may have broad local permissions. Keep both the tool and input trusted. Applications may execute embedded code. Use a restricted OS account and separate project backups. Some programs require licenses and drivers.
 
 ```sh
+loomfleet run "Check the order export" --recipe check --files orders.csv --wait
 loomfleet run "Render frame 1" --recipe blender-render --files scene.blend --wait
-loomfleet run "Check trusted project" --recipe unity-check --clone --wait
+loomfleet run "Check a trusted workspace" --recipe unity-check --clone --wait
 ```
 
-A recipe always runs fixed local argv in a temporary directory. Only the owner's configuration determines the command. The task description never becomes a shell command. Programs receive paths for input and output. Each worker downloads missing 256 KiB blocks after hashing, reconstructs inputs, uploads output blocks and returns a manifest. Look under `runs/RUN_ID/result-*` on the hub. The default upper estimate for input is 8 GiB counted in whole blocks per file. Outputs are capped at 8,192 blocks and 1,000 files. Blocks persist for reuse. Project cloning skips dot paths, links, common build folders, sensitive names and unsupported paths. Inspect inputs before using clone. Never use it on a directory containing credentials. This is a filtered working copy without Git history. No automatic writeback of binary artifacts.
+The last two examples require the separate example recipes and installed programs. A job waits if no permitted worker advertises the requested capability. Workers report available tools, CPU count, OS and load where available. Scheduling can favor less busy machines but does not reserve GPUs.
 
-Only run tools you trust on trusted files. Unity may execute editor code. Rendering and testing can require separately installed software, licenses and device drivers. For an offline model, install Ollama and prepare the chosen model before starting. The default inventory recipe needs no external program.
+### File scope and cache
+
+Workers download missing 256 KiB blocks, verify them, reconstruct the supplied files and return output blocks and a manifest. By default an input manifest can contain up to 10,000 files and 32,768 blocks, roughly 8 GiB for full blocks. Manifests have a separate serialized size limit. Output is limited to 1,000 files and 8,192 blocks. No automatic binary writeback occurs.
+
+Select files whenever possible. `--clone` creates an explicit filtered working copy. It omits links, dot paths, common build folders, sensitive names, unsupported paths and Git history. It may omit dependencies. Add exclusions in the project root's UTF-8 `.loomignore`. Use forward slashes and one pattern per line. No negations are supported.
+
+```text
+# These never need to leave this project.
+raw-data/
+*.bak
+/reports/drafts/
+```
+
+Simple names match components. Patterns containing a slash are relative to the project root. Exclusions can only narrow access. They cannot retract files previously sent, staged, or included in a checkpoint. Check your project for secrets manually.
+
+The default remote block cache budget is 512 MiB. On a worker, use `loomfleet agents --cache-mib 0` for temporary storage on new file tasks. Local tools, interrupted jobs and an offline outbox may leave other data. On the hub, use `loomfleet storage` and `loomfleet cleanup --older-than 14` to estimate unreferenced blocks. When all active work finishes, repeat the latter command with `--confirm` to remove eligible blocks. This leaves project files and referenced artifacts in place.
 
 ## Networks
 
-Default TLS worker port 48336, local HTTP console 48335. Override with LOOM_PORT and LOOM_UI. Bind to one interface using LOOM_BIND. An invitation includes an explicitly supplied host, hostname, a best-effort local IP and a trust anchor. Use a reachable IP or DNS name for different networks. Allow the worker port only on trusted networks. Do not expose the console.
+The local console uses `127.0.0.1:48335`. Workers use TCP 48336 with TLS and a certificate pinned by the private invitation. Set `LOOM_UI` and `LOOM_PORT` to change those ports. `LOOM_BIND` selects a listening interface. Without an override the hub uses IPv4 and attempts IPv6 where available. Keep the console local. Limit worker traffic to trusted networks and devices.
 
-Optional WebRTC uses `python -m pip install ".[rtc]"` on each participating machine. Run `loomfleet signal` on an owner-controlled reachable machine. It binds loopback port 48337 by default. Put a private authenticated reverse proxy with WebSocket support in front of it for WAN use. Do not expose the experimental broker to the public internet. On the hub set LOOM_SIGNAL to the reachable WebSocket base URL before launching and generating invites. For example, for local testing use `ws://127.0.0.1:48337`. Set LOOM_STUN on both ends to your own STUN URL if available. The broker is an in-memory forwarder and sees routing metadata. Per-invitation Fernet envelopes protect content. ICE attempts a direct data channel. Larger RPCs and fallback traffic use the broker. Standard TLS is tried first. LOOM_RTC_ONLY=1 on the worker forces the optional path. LOOM_RELAY_ONLY=1 in addition skips the direct channel. Test with `python -c "from loomfleet.demo import demo; demo(2, True)"`. No third-party relay is required. Connectivity is not guaranteed.
+The hub reads its own interfaces to offer addresses. Workers try nearby addresses first. Check the addresses in the invitation dialog. A configured worker address or `--host ADDRESS` overrides the advertised list for new invitations. Supply one reachable IP or DNS name without a scheme or port. This does not open a firewall or make a private address publicly routable. Keep the advertised address stable for paired workers.
+
+For a remote office, a worker can connect directly when the hub is reachable. If both sides are isolated and no third machine is reachable, automatic connectivity cannot be guaranteed.
+
+### Optional signaling
+
+This experimental path needs the source installation with `python -m pip install ".[rtc]"` on each participating machine. It is not part of the portable builds. Test with `loomfleet demo --workers 2 --rtc`. The loopback test cannot establish internet reachability.
+
+Use `loomfleet signal` on an owner-controlled reachable computer. It defaults to loopback port 48337. Keep it private. For different networks, put it behind your own authenticated infrastructure with WebSocket support. Before creating invitations, set `LOOM_SIGNAL` on the hub to its reachable WebSocket base URL. For local testing only, use `ws://127.0.0.1:48337`. Set `LOOM_STUN` on both sides to your own STUN URL if available.
+
+Direct TLS is tried first. The optional path can attempt an ICE data channel. Large requests and fallback traffic can use the signaling broker. It sees routing metadata and carries encrypted envelopes. To test the optional path, set `LOOM_RTC_ONLY=1` on the worker. Add `LOOM_RELAY_ONLY=1` to skip direct data channels. Do not expose the experimental broker directly to the public internet.
 
 ## Recovery
 
-Strict storage uses the owner directory. Normal tasks send input only to assigned nodes. Completed work may remain in a worker outbox while disconnected. An expired lease can result in repeated work. Recipes should be idempotent.
+While a hub is offline, new work and reads that depend on it wait. A running worker may finish a job whose inputs have already arrived. The worker can retain results in an outbox and retry. A lease can expire and cause a repeated attempt. Make recipes idempotent. Avoid irreversible side effects.
+
+### Checkpoints
+
+Keep backups and keys outside the project and profile. The examples assume separate private directories. Use paths appropriate for the machine.
 
 ```sh
-loomfleet backup /private/checkpoint.sealed --key /private/offline.key
-loomfleet restore /private/checkpoint.sealed --key /private/offline.key
+loomfleet backup /vault/hub.sealed --key /keys/hub.key
+loomfleet backup-check /vault/hub.sealed --key /keys/hub.key
+loomfleet --home ./restored-profile restore /vault/hub.sealed --key /keys/hub.key
 ```
 
-Use a separate fresh LOOM_HOME to restore. Keep the generated key private and separate. Snapshots include the hub identity, database, staged runs, cached blocks and filtered project files. They exclude workstation tools and local model credentials. The in-memory snapshot limit is 128 MiB before compression. Never treat a filtered checkpoint as your only backup. Restore disables auto-merge, drops grants and requeues interrupted leases.
+The backup command creates a new key if needed. Protect it separately. To replace an existing checkpoint deliberately, add `--replace`. The check decrypts and stages a validation copy without installing it. Restore requires a fresh profile and enough temporary space. It recreates the filtered project inside the new profile. Verify it before bringing the replacement online. Keep the former hub stopped.
 
-For a controlled standby experiment, stop the hub, then run `loomfleet standby SHARED_ARCHIVE --key LOCAL_KEY` on the initialized hub. Wait for a successful checkpoint. Copy the key privately to a second computer, use an empty LOOM_HOME there and run the same command pointing at the exact same archive with its local key. The second process waits for an exclusive filesystem lock. On release it restores the latest checkpoint and serves the same hub identity. The hub has no embedded worker in standby mode. Reconnection requires an address that follows the active host, for example an operator-managed floating address. Rebuild a former primary in an empty directory before rejoining. The interval is 30 seconds. This assumes reliable inter-host locks, no network partition and only one writer. There is no quorum, stale-owner fencing or guaranteed zero-loss failover. Do not use cloud-synced folders.
+A checkpoint includes hub identity, state, staged runs, referenced blocks and filtered project files. It excludes worker tools and local model credentials. Current streaming checkpoints allow up to 16 GiB of input data and 100,000 entries. Older encrypted snapshots can be read within the legacy size limit. Restore disables automatic application, drops invitations and grants, and requeues interrupted work where possible. Check permissions and revocations before accepting traffic. Use independent full backups for the original project.
 
+### Experimental standby
+
+This requires shared storage with reliable inter-host exclusive file locking and a client address that follows the active hub. Do not use a folder synchronized by a cloud client.
+
+1. Stop the normal hub. On the initialized primary, use a new archive path and run `loomfleet standby SHARED_ARCHIVE --key LOCAL_KEY`. Wait until the checkpoint is ready.
+2. Transfer the key privately to a second machine with an empty profile. Run the same command pointing at the same archive with its own copy of the key.
+3. The second process waits for the lock, restores the latest checkpoint on acquisition and serves the same hub identity. The active process aims to checkpoint every 30 seconds. There is no embedded worker in this mode.
+4. Once the replacement has taken over, do not start the old primary independently. Rebuild it in a fresh profile before using it as a standby.
+
+This is a single-writer design. A network partition, stale lock, unavailable archive, missing key or address that fails to move may prevent recovery or lose recent work. There is no quorum or automatic fencing.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| Cannot start | Run `loomfleet doctor`. Check install architecture, profile ownership and port conflicts. |
+| Console locked or link expired | Use `loomfleet panel` on the hub. Never paste a console URL into a public issue. |
+| Worker offline | Verify hub uptime, trusted address, network path and a matching identity. Do not share profile folders. |
+| Job waiting | Inspect the reported reason, eligible workers, queue pause, capabilities, model limits and worker permissions. |
+| File missing from picker | Check project location, filters, format, exclusions, links and file size. |
+| Merge blocked | Review the fresh project state. Do not bypass a conflicting or missing base file. |
+| Large report will not download | Open the local result folder on the hub. |
+
+See [verification notes](verification.md) for tested scenarios and limitations.

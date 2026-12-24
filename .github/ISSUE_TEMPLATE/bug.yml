@@ -1,0 +1,45 @@
+name: Bug report / 问题反馈
+description: Report an unexpected result using sample data. 请使用示例数据复现问题。
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use [private reporting](https://github.com/xiyuan748-netizen/loomfleet/security/advisories/new) for sensitive problems.
+        请勿公开邀请、账号信息、控制台链接、地址、工作资料或完整日志。
+  - type: input
+    id: version
+    attributes:
+      label: Loomfleet version and installation / 版本和安装方式
+      placeholder: "0.3.0 · macOS Universal ZIP"
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: OS, CPU and roles / 系统、芯片和角色
+      description: Use generic role names. Omit device names, addresses and personal directories.
+      placeholder: "Hub on macOS ARM64, worker on Linux x64, same LAN"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps using sample files / 使用示例文件的复现步骤
+      description: Can this be reproduced with the local demo or examples/orders.csv?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Expected and observed results / 预期与实际结果
+      description: Include only the relevant error text after removing private details.
+    validations:
+      required: true
+  - type: checkboxes
+    id: redaction
+    attributes:
+      label: Privacy / 隐私
+      options:
+        - label: I removed private details from all text and attachments. 已移除敏感信息。
+          required: true
