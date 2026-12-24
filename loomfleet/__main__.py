@@ -52,6 +52,17 @@ def cli(argv=None):
         sub.add_parser(name)
     for name in ("inspect", "cancel", "again", "merge", "diff"):
         sub.add_parser(name).add_argument("id", help="Run identifier")
+    for name in ("storage", "cleanup"):
+        disk = sub.add_parser(
+            name, help="Report profile disk usage and old unreferenced blocks"
+        )
+        disk.add_argument("--older-than", type=int, default=7, metavar="DAYS")
+        if name == "cleanup":
+            disk.add_argument(
+                "--confirm",
+                action="store_true",
+                help="Apply cleanup. Without this option, report only.",
+            )
     for name in ("preview", "export"):
         artifact = sub.add_parser(name)
         artifact.add_argument("id")
@@ -71,6 +82,11 @@ def cli(argv=None):
         "--disable-all", action="store_true", help="Disable model tasks on this worker"
     )
     prefs.add_argument("--name", help="Display name for this worker")
+    prefs.add_argument(
+        "--cache-mib",
+        type=int,
+        help="Remote block cache budget in MiB. Use 0 for temporary-only storage.",
+    )
     prefs.add_argument("--model", help="Installed Ollama model")
     undo = sub.add_parser("undo", help="Restore the pre-delivery files if unchanged")
     undo.add_argument("id")
@@ -162,6 +178,7 @@ def cli(argv=None):
 
         changes = dict(
             name=args.name,
+            cache_mib=args.cache_mib,
             model=args.model,
             allow=[] if args.disable_all else args.allow,
         )

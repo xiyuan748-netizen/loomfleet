@@ -73,6 +73,10 @@ def validate(config):
             and 1 <= len(name.strip()) <= 80,
             "Set a short worker name.",
         )
+    cache = config.get("cache_mib", 512)
+    m.check(
+        type(cache) is int and 0 <= cache <= 65536, "Worker cache must be 0–65536 MiB."
+    )
     cap = config.get("max_input_mib", 8192)
     m.check(
         type(cap) is int and 0 < cap <= 8192,
@@ -116,6 +120,7 @@ def inventory(config):
     ]
     return dict(
         name=config.get("name", ""),
+        cache_mib=config.get("cache_mib", 512),
         model=config.get("model", ""),
         detected=detected,
         allowed=allowed,
@@ -126,6 +131,8 @@ def inventory(config):
 
 def update(folder, changes):
     config = load(folder)
+    if changes.get("cache_mib") is not None:
+        config["cache_mib"] = changes["cache_mib"]
     if changes.get("name") is not None:
         config["name"] = changes["name"]
     if changes.get("model") is not None:

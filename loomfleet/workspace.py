@@ -91,13 +91,13 @@ def member(root, p):
     return x
 
 
-def block(d):
+def block(d, cache_root=None):
     m.check(isinstance(d, str) and re.fullmatch("[a-f0-9]{64}", d), "bad digest")
-    return m.ROOT / "blocks" / d[:2] / d
+    return (m.ROOT / "blocks" if cache_root is None else cache_root) / d[:2] / d
 
 
-def cache(data, d):
-    path = block(d)
+def cache(data, d, cache_root=None):
+    path = block(d, cache_root)
     if (
         not path.exists()
         or path.stat().st_size != len(data)
@@ -134,7 +134,7 @@ def validate_manifest(manifest, *, max_files=10000, max_blocks=32768):
     return count
 
 
-def pack(root, paths, *, max_files=10000, max_blocks=32768):
+def pack(root, paths, *, max_files=10000, max_blocks=32768, cache_root=None):
     manifest = {}
     seen = set()
     count = 0
@@ -155,7 +155,7 @@ def pack(root, paths, *, max_files=10000, max_blocks=32768):
                 count += 1
                 m.check(count <= max_blocks, "Bundle exceeds block limit.")
                 d = m.sha(data)
-                cache(data, d)
+                cache(data, d, cache_root)
                 ds.append(d)
         after = f.stat()
         m.check(

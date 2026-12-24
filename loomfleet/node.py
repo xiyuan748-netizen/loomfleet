@@ -197,8 +197,12 @@ def run_process(argv, cwd, stdin, stop, timeout=720):
 def recipe(j, call, tmp, stop):
     opts = local_config()
 
+    cache_mib = opts.get("cache_mib", 512)
+    block_dir = tmp / "scratch" if cache_mib == 0 else None
+
     def fetch(d):
-        f = ws.block(d)
+        m.check(not stop.is_set(), "Task stopped.")
+        f = ws.block(d, block_dir)
         if not f.exists() or f.stat().st_size > ws.CHUNK or m.sha(f.read_bytes()) != d:
             data = base64.b64decode(call("download", digest=d)["data"])
             m.check(m.sha(data) == d, "corrupt download")
@@ -230,10 +234,18 @@ def recipe(j, call, tmp, stop):
             stop,
             cfg.get("timeout", 720),
         )
-    outputs = ws.pack(out, list(ws.project_files(out)), max_files=1000, max_blocks=8192)
+    outputs = ws.pack(
+        out,
+        list(ws.project_files(out)),
+        max_files=1000,
+        max_blocks=8192,
+        cache_root=block_dir,
+    )
     for d in set(d for chunks in outputs.values() for d in chunks):
         call(
-            "upload", digest=d, data=base64.b64encode(ws.block(d).read_bytes()).decode()
+            "upload",
+            digest=d,
+            data=base64.b64encode(ws.block(d, block_dir).read_bytes()).decode(),
         )
     return m.dump(dict(summary=log[-3000:] or "Recipe completed", manifest=outputs))
 
@@ -327,6 +339,13 @@ def tick(c):
     m.atomic(pending, m.dump(result))
     rpc(c, result)
     pending.unlink()
+    if job["kind"] == "recipe" and not m.CFG.exists():
+        from .retention import trim_worker
+
+        try:
+            trim_worker(local_config().get("cache_mib", 512))
+        except OSError:
+            print("Local cache cleanup deferred.", file=sys.stderr, flush=True)
     return True
 
 

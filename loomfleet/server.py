@@ -55,6 +55,15 @@ PREPARATIONS = threading.BoundedSemaphore(2)
 
 
 def request(data, key, local):
+    if local and data["op"] in ("storage", "cleanup"):
+        from . import retention
+
+        return m.dump(
+            retention.inspect(
+                data.get("older_than", 7),
+                apply=data["op"] == "cleanup" and data.get("confirm") is True,
+            )
+        ).encode()
     if local and data["op"] in ("preview", "export"):
         from . import artifacts
 
