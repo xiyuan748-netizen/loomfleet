@@ -30,6 +30,16 @@ Both workers returned the expected CSV lookup and the digest of a 1,280,006-byte
 
 **Agent handoff and workspace.** Two deterministic adapters in the same topology took different skills. The writer asked for help, used the analyst’s answer and submitted a note. The analyst submitted JSON. Both files passed review and a syntax check before a test operator merged and undid them. Six simulated model steps were recorded. Each worker then used its own MCP grant to stage a change from the same base. The hub rejected access outside the grant, reads after revocation and an overwrite of the newer file. Undo restored the original bytes. These checks exercised scheduling and delivery. They do not assess an LLM.
 
+### Optional network test
+
+We installed the 0.3.1 wheel with its locked `rtc` dependencies in isolated ARM64 Linux guests. This check used a hub, two workers and an owner-run signaling and forwarding service. The service could reach both sides, with IP forwarding disabled. Every link was virtual, with no host bridge, Internet connection, external STUN service or third-party relay.
+
+- One worker used `LOOM_RTC_ONLY=1`. We observed the WebRTC data channel open. The separate direct interface transmitted 37,412 bytes during a 25,120-byte snapshot check. The signaling service had its own links.
+- The second worker had no IP route to the hub. With the default worker transport selection, it connected through the configured broker. Both workers returned the expected snapshot, CSV lookup and 1,280,006-byte binary digest.
+- We stopped the broker and observed **both** workers lose connectivity, including the worker with an open data channel. We pinned a lookup to the offline second worker. After the broker restarted, both identities reconnected, the first data channel reopened, and the queued lookup finished on the original second worker.
+
+These results exercise application forwarding and recovery under controlled routing. Public NAT traversal, residential routers and Internet reliability remain unverified. The [portable builds](operations.md#optional-signaling) omit the optional transport.
+
 ## 0.3.0 release checks
 
 | Area | Observed result | Scope |

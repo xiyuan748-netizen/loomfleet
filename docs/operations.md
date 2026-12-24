@@ -236,6 +236,8 @@ Use `loomfleet signal` on an owner-controlled reachable computer. It defaults to
 
 Direct TLS is tried first. The optional path can attempt an ICE data channel. Large requests and fallback traffic can use the signaling broker. It sees routing metadata and carries encrypted envelopes. To test the optional path, set `LOOM_RTC_ONLY=1` on the worker. Add `LOOM_RELAY_ONLY=1` to skip direct data channels. Do not expose the experimental broker directly to the public internet.
 
+**Keep the signaling service running for the entire session.** In 0.3.1, an open WebRTC data channel can close when the signaling connection drops. After restarting the service, check that workers return with their existing identities and inspect the jobs assigned to them before submitting anything again. The normal direct TLS connection on a reachable LAN needs no signaling service. See the [isolated network test](verification.md#optional-network-test).
+
 ## Recovery
 
 While a hub is offline, new work and reads that depend on it wait. A running worker may finish a job whose inputs have already arrived. The worker can retain results in an outbox and retry. A lease can expire and cause a repeated attempt. Make recipes idempotent. Avoid irreversible side effects.
