@@ -311,6 +311,10 @@ def start(a, prepared=None, sample=False):
     check(0 < len(goal) <= 6000, "请输入目标，最多 6000 字")
     mode = a.get("mode", "team")
     check(mode in ["team", "single", "probe", "report", "recipe"], "任务模式错误")
+    if a.get("lookup") is not None or a.get("sum_values"):
+        check(
+            mode == "recipe" and a.get("recipe") == "lookup", "Select the lookup tool."
+        )
     engine = a.get("engine", "auto")
     check(
         engine in ("auto", "codex", "claude", "ollama")
@@ -362,7 +366,9 @@ def start(a, prepared=None, sample=False):
     r.update(acceptance.options(a, mode, root, files))
     if r["verify"]:
         check(
-            mode in ("team", "single") and ws.names([r["verify"]]),
+            mode in ("team", "single")
+            and r["verify"] != "lookup"
+            and ws.names([r["verify"]]),
             "verification requires team or single",
         )
     if mode == "recipe":
@@ -594,6 +600,8 @@ def claim(id, n):
             kind=j["kind"],
             mode=r["mode"],
             expected_files=r.get("expected_files", []),
+            lookup=r.get("lookup"),
+            sum_values=r.get("sum_values", False),
             skill=j.get("skill", ""),
             manifest=loadfiles(r, "manifest") if j["kind"] == "recipe" else {},
         )
@@ -864,6 +872,10 @@ def valid_project(root):
 
 def admin(a):
     op = a["op"]
+    if op == "columns":
+        from . import lookup
+
+        return lookup.columns(ws.member(S["project"], a["path"]))
     if op == "addresses":
         return dict(hosts=network.hosts(S["endpoint"]), port=PORT)
     if op in ("board", "browse_history", "sample", "grants", "preferences"):

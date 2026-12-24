@@ -25,6 +25,7 @@ READS = frozenset(
         "state",
         "health",
         "addresses",
+        "columns",
         "board",
         "browse_history",
         "grants",

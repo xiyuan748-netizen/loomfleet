@@ -96,6 +96,19 @@ function structured(name, data) {
   const file = t("File", "文件");
   const lines = t("Lines", "行数");
   switch (name) {
+    case "lookup": {
+      const rows = data.preview.map((v) => [
+        fmt(v.line),
+        v.value + (v.shortened ? "…" : ""),
+      ]);
+      const value = data.equals || t("(empty)", "（空值）");
+      return `<h4>${h(data.file)} · ${h(data.filter_column)} = ${h(value)}</h4>
+        <div class="stats">${stat(t("Rows", "数据行"), fmt(data.rows))}${stat(t("Matched", "匹配行"), fmt(data.matches))}
+        ${data.sum != null ? stat(t("Sum", "合计"), String(data.sum)) : stat(t("Uneven rows", "异常行宽"), fmt(data.uneven_rows))}</div>
+        ${data.uneven_rows ? hint(fmt(data.uneven_rows) + t(" rows differ from the header width. Missing trailing cells count as empty.", " 行与表头列数不一致，末尾缺列按空值处理。"), "warn") : ""}
+        ${rows.length ? table([t("Source line", "原始行号"), data.result_column], rows) : hint(t("No matching rows.", "没有匹配记录。"))}
+        <small>${t("Showing up to 100 matches. Choose matches.jsonl above for the complete results. Multiline records use their final line.", "此处最多显示 100 条。上方选择 matches.jsonl 可导出完整明细，跨行记录标记最后一行。")}</small>`;
+    }
     case "table-audit":
       return (
         entries

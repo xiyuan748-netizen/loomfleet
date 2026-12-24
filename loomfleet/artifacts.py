@@ -12,6 +12,7 @@ TEXT = {
     ".log",
     ".md",
     ".json",
+    ".jsonl",
     ".csv",
     ".tsv",
     ".diff",

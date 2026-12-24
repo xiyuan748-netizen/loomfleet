@@ -115,7 +115,7 @@ def check():
                 page.locator('[data-do="pick-inputs"]').click()
                 page.locator("#files").wait_for()
                 assert page.locator("#files").inner_text() == "orders.csv"
-                page.get_by_text("orders.csv", exact=True).click()
+                page.locator("#files").get_by_text("orders.csv", exact=True).click()
                 page.locator("#use-files").click()
                 page.locator('button[form="task-form"]').click()
                 page.locator(".report-table").wait_for()
@@ -126,6 +126,33 @@ def check():
                 assert data["orders.csv"]["data"]["width_mismatch_lines_first_100"] == [
                     4
                 ]
+                page.keyboard.press("Escape")
+                page.locator('[data-key="table-audit"]').click()
+                page.locator("#preset").select_option("lookup")
+                page.locator('[data-do="pick-inputs"]').click()
+                page.locator("#files").get_by_text("orders.csv", exact=True).click()
+                page.locator("#use-files").click()
+                page.locator("#match-key").select_option("units")
+                page.locator("#match-result").select_option("id")
+                page.locator('button[form="task-form"]').click()
+                page.locator(".report-table").wait_for()
+                assert page.locator(".report-table tbody td").all_text_contents() == [
+                    "3",
+                    "2",
+                    "4",
+                    "3",
+                ]
+                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                page.locator("#output").select_option("matches.jsonl")
+                page.locator(
+                    '[data-do="download-output"][data-key="matches.jsonl"]'
+                ).wait_for()
+                with page.expect_download() as details:
+                    page.locator("[data-do=download-output]").click()
+                assert [
+                    json.loads(row)
+                    for row in details.value.path().read_bytes().splitlines()
+                ] == [dict(line=3, value="2"), dict(line=4, value="3")]
                 page.keyboard.press("Escape")
                 page.locator('#side [data-key="devices"]').click()
                 page.locator(".worker-card").wait_for()

@@ -284,7 +284,14 @@ def recipe(j, call, tmp, stop):
     ws.materialize(incoming, j["manifest"], fetch)
     name = j["prompt"]
     if name in recipes.BUILTINS:
-        log = recipes.run(name, j["manifest"], incoming, out)
+        log = recipes.run(
+            name,
+            j["manifest"],
+            incoming,
+            out,
+            j.get("lookup"),
+            j.get("sum_values", False),
+        )
     else:
         cfg = opts["recipes"][name]
         log = run_process(

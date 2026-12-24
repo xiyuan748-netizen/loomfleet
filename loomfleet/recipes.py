@@ -14,6 +14,7 @@ from defusedxml.ElementTree import fromstring
 BUILTINS = (
     "inventory",
     "table-audit",
+    "lookup",
     "editorial",
     "sources",
     "duplicates",
@@ -164,7 +165,12 @@ def digest(f):
         return hashlib.file_digest(b, "sha256").hexdigest()
 
 
-def run(name, manifest, source, out):
+def run(name, manifest, source, out, query=None, sum_values=False):
+    if name == "lookup":
+        from . import lookup
+
+        lookup.check({"lookup": query, "sum_values": sum_values}, list(manifest))
+        return lookup.run(source / next(iter(manifest)), out, query, sum_values)
     data = {}
     groups = defaultdict(list)
     for p in manifest:

@@ -318,3 +318,37 @@ def test_two_offline_adapters_plan_ask_verify_and_deliver(fleet, tmp_path):
     cli("undo", run["id"], "--confirm")
     assert not (project / "summary.md").exists()
     assert (project / "input.txt").read_text() == "Factual note"
+
+
+def test_lookup_over_worker_protocol(fleet, tmp_path):
+    cli, boot, profile, *_ = fleet
+    project = tmp_path / "orders"
+    project.mkdir()
+    (project / "input.csv").write_text(
+        "id,city,amount\nAB-10,Shanghai,0.1\nCN-42,,5.5\nAB-95,Shenzhen,0.2\n"
+    )
+    boot("--project", project)
+    result = json.loads(
+        cli(
+            "run",
+            "Missing city",
+            "--files",
+            "input.csv",
+            "--lookup",
+            "city",
+            "",
+            "id",
+            "--wait",
+        )
+    )
+    assert result["status"] == "done"
+    assert result["recipe"] == "lookup"
+    assert {"lookup.json", "matches.jsonl"} == set(result["artifacts"])
+    preview = json.loads(cli("preview", result["id"], "--path", "lookup.json"))
+    assert preview["rows"] == 3 and preview["matches"] == 1
+    assert preview["preview"] == [{"line": 3, "value": "CN-42", "shortened": False}]
+    output = tmp_path / "details.jsonl"
+    cli("export", result["id"], output, "--path", "matches.jsonl")
+    assert json.loads(output.read_text()) == {"line": 3, "value": "CN-42"}
+    replay = json.loads(cli("again", result["id"]))["id"]
+    assert json.loads(cli("inspect", replay))["lookup"] == ["city", "", "id"]

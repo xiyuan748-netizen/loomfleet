@@ -36,6 +36,8 @@ ADMIN = {
             "expected_files": {"type": "array", "items": STR},
             "required_text": {"type": "array", "items": STR},
             "extract": {"type": "boolean"},
+            "lookup": {"type": "array", "items": STR},
+            "sum_values": {"type": "boolean"},
             "engine": STR,
             "target": STR,
             "workers": {"type": "array", "items": STR},

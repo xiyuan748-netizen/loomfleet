@@ -147,6 +147,7 @@ export async function create(key = "") {
  ${field(t("Task name or instruction", "名称或任务要求"), "goal", `<textarea id="goal" rows="2" required maxlength="6000" placeholder="${t("Describe the outcome you want", "请说明目标和验收条件")}"></textarea>`)}
  <section class="inputs"><div class="between"><h3>${t("Input files", "输入文件")}</h3>${button(t("Add files", "选择文件"), "pick-inputs", "plus", "small")}</div>
  <div id="selected" class="selection"></div></section>
+ <div id="lookup-area" aria-live="polite" hidden></div>
  <details class="advanced"><summary>${t("Routing and verification", "派单范围与验收")}</summary>
  <div class="form">
  <div id="agent-area">${field(t("Agent", "执行 Agent"), "engine", `<select id="engine">${option("auto", t("Automatic", "自动分配"))}${engines.map((e) => option(e, e)).join("")}</select>`)}
@@ -154,6 +155,7 @@ export async function create(key = "") {
    t("Check before delivery", "交付前检查"),
    "verify",
    `<select id="verify">${option("", t("No extra check", "不额外检查"))}${tools()
+     .filter((k) => k !== "lookup")
      .map((k) => option(k, recipe(k)))
      .join("")}</select>`,
  )}
@@ -184,7 +186,45 @@ export async function create(key = "") {
   );
   let input = [];
   let lastDefault = "";
+  let requestId = 0;
+  async function setupLookup() {
+    const current = ++requestId;
+    const area = $("#lookup-area");
+    if ($("#mode").value !== "recipe" || $("#preset").value !== "lookup") {
+      area.hidden = true;
+      area.innerHTML = "";
+      return;
+    }
+    area.hidden = false;
+    if (input.length !== 1) {
+      area.innerHTML = hint(
+        t(
+          "Add one CSV or TSV to see its columns.",
+          "选择一个 CSV 或 TSV 文件后，这里会显示可筛选的列。",
+        ),
+      );
+      return;
+    }
+    area.innerHTML = hint(t("Reading columns…", "正在读取列名…"));
+    try {
+      const meta = await api("columns", { path: input[0] });
+      if (!area.isConnected || requestId !== current) return;
+      const columns = meta.columns.map((name) => option(name, name)).join("");
+      area.innerHTML = `<fieldset><legend>${t("Match rows", "匹配条件")}</legend>
+        <div class="pair-fields">
+          ${field(t("Filter column", "筛选列"), "match-key", `<select id="match-key">${columns}</select>`)}
+          ${field(t("Equals", "等于"), "match-value", `<input id="match-value" maxlength="500" placeholder="${t("Leave blank for empty cells", "留空查缺值")}">`)}
+        </div>
+        ${field(t("Return column", "返回列"), "match-result", `<select id="match-result">${columns}</select>`)}
+        ${check("", t("Sum returned values as decimals", "对返回的数值求和"), false, 'id="sum-values"')}
+        <small>${t("Exact, case-sensitive match after trimming spaces. Leave the value blank to find missing cells.", "忽略首尾空格，区分大小写。等于一栏留空可查缺值。")}</small></fieldset>`;
+    } catch (error) {
+      if (area.isConnected && requestId === current)
+        area.innerHTML = hint(error.message, "warn");
+    }
+  }
   function selection() {
+    setupLookup();
     const full = $("#clone").checked && $("#mode").value === "recipe";
     $("#selected").innerHTML = full
       ? hint(
@@ -212,7 +252,7 @@ export async function create(key = "") {
     const isTool = mode === "recipe";
     const isAI = !isTool && mode !== "probe";
     $("#recipe-area").hidden = !isTool;
-    $("#clone-area").hidden = !isTool;
+    $("#clone-area").hidden = !isTool || tool === "lookup";
     $("#agent-area").hidden = !isAI;
     $("#verify-area").hidden = !(mode === "team" || mode === "single");
     $("#extract-area").hidden = mode !== "report";
@@ -319,6 +359,21 @@ export async function create(key = "") {
     if (mode === "recipe") {
       payload.recipe = tool;
       payload.clone = full;
+      if (tool === "lookup") {
+        if (input.length !== 1 || !$("#match-key"))
+          throw new Error(
+            t(
+              "Choose one CSV or TSV with distinct headers.",
+              "请选择一个列名完整且不重复的 CSV 或 TSV 文件。",
+            ),
+          );
+        payload.lookup = [
+          $("#match-key").value,
+          $("#match-value").value,
+          $("#match-result").value,
+        ];
+        payload.sum_values = $("#sum-values").checked;
+      }
     }
     if (!["recipe", "probe"].includes(mode)) {
       payload.engine = $("#engine").value;
@@ -610,7 +665,7 @@ export async function preferences(title) {
  <form id="agent-form" class="card padded form">
  <h2>${t("Agents on this computer", "本机 Agent")}</h2>
  ${field(t("Display name", "显示名称"), "agent-name", `<input id="agent-name" maxlength="80" value="${h(agents.name || b.nodes[b.local].name)}">`)}
- ${agentOptions.length ? `<fieldset><legend>${t("Allowed adapters", "允许调用的适配器")}</legend><div class="choices">${agentOptions.map((k) => check(k, k, agents.allowed.includes(k), 'name="allow"')).join("")}</div></fieldset>` : hint(t("No model CLI detected. The seven local tools still work.", "没有检测到模型命令行工具，仍可使用七项本地工具。"))}
+ ${agentOptions.length ? `<fieldset><legend>${t("Allowed adapters", "允许调用的适配器")}</legend><div class="choices">${agentOptions.map((k) => check(k, k, agents.allowed.includes(k), 'name="allow"')).join("")}</div></fieldset>` : hint(t("No model CLI detected. Local tools still work.", "没有检测到模型命令行工具，仍可使用本地工具。"))}
  ${maybe(agentOptions.includes("ollama"), field(t("Installed Ollama model", "已安装的 Ollama 模型"), "ollama", `<input id="ollama" value="${h(agents.model)}" placeholder="model:tag">`))}
  ${hint(t("Enabling an adapter may send project data to its provider and use a paid account. Detection does not check login.", "启用后可能向服务提供商发送项目数据并消耗付费账户额度。检测工具不会检查登录状态。"), "warn")}
  <div class="actions">${submit(t("Save permissions", "保存权限"), "agent-form")}</div></form>

@@ -162,6 +162,15 @@ def cli(argv=None):
     )
     a.add_argument("--engine", default="auto")
     a.add_argument("--recipe")
+    a.add_argument(
+        "--lookup",
+        nargs=3,
+        metavar=("COLUMN", "VALUE", "RETURN"),
+        help="Select rows matching a literal column value and return one column.",
+    )
+    a.add_argument(
+        "--sum-values", action="store_true", help="Sum the matched decimal values."
+    )
     a.add_argument("--verify")
     a.add_argument(
         "--deliver",
@@ -280,6 +289,11 @@ def cli(argv=None):
         if cmd == "run":
             m.check(args.timeout > 0, "Wait timeout must be positive.")
         a["op"] = {"run": "start", "status": "state"}.get(cmd, cmd)
+        if cmd == "run" and args.lookup is not None:
+            m.check(
+                not args.recipe or args.recipe == "lookup", "Choose one tool per run."
+            )
+            a.update(mode="recipe", recipe="lookup")
         if cmd == "run" and args.recipe:
             a["mode"] = "recipe"
         out = m.call(a)

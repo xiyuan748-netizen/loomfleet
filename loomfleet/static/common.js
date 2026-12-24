@@ -76,6 +76,15 @@ export const recipeNames = {
     "table",
     /\.([xt]?sv|csv|xlsx|txt)$/i,
   ],
+  lookup: [
+    t("Look up rows", "查表与汇总"),
+    t(
+      "Select one CSV or TSV. Match a column value, count rows or sum amounts.",
+      "选择一份 CSV 或 TSV，按列筛选、统计匹配行或求和。",
+    ),
+    "table",
+    /\.(csv|tsv)$/i,
+  ],
   editorial: [
     t("Review a document", "文稿初检"),
     t(

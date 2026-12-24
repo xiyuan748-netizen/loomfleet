@@ -222,6 +222,10 @@ def prepare_data(root, a):
         isinstance(paths, list) and all(isinstance(p, str) for p in paths),
         "Invalid list of files.",
     )
+    if a["recipe"] == "lookup":
+        from . import lookup
+
+        lookup.check(a, paths)
     m.check(
         paths or a["recipe"] not in BUILTINS,
         "Select input files before running this tool.",
@@ -237,6 +241,8 @@ def prepare(r, a, prepared=None):
         root == r["root"], "Project changed during preparation. Resubmit this task."
     )
     r.update(recipe=a["recipe"], files=paths, clone=bool(a.get("clone")))
+    if r["recipe"] == "lookup":
+        r.update(lookup=a["lookup"], sum_values=a.get("sum_values", False))
     m.storefiles(r, "manifest", manifest)
 
 
@@ -310,7 +316,10 @@ def grant(a):
         ),
         "Only runs belonging to this project can be shared.",
     )
-    m.check(not a.get("test") or names([a["test"]]), "Unknown test.")
+    m.check(
+        not a.get("test") or (a["test"] != "lookup" and names([a["test"]])),
+        "Unknown test.",
+    )
     files = a["files"]
     m.readset(m.S["project"], files)
     writes = a.get("write", [])
