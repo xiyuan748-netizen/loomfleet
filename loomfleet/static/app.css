@@ -381,6 +381,9 @@ svg {
 .actions {
   flex-shrink: 0;
 }
+.actions.wrap {
+  max-width: 100%;
+}
 .between,
 .title-row,
 .section-head,
@@ -927,10 +930,23 @@ progress::-moz-progress-bar {
 .worker-grid {
   grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr));
 }
+.worker-filters {
+  border-top: 1px solid var(--line);
+  border-bottom: none;
+}
+.worker-code {
+  color: var(--muted);
+  font-size: 12px;
+}
+.worker-card .line,
+.worker-card .row-copy {
+  min-width: 0;
+}
 .worker-card .row-copy h2 {
   font-size: 15px;
 }
 .worker-card {
+  grid-template-columns: minmax(0, 1fr);
   padding: 19px;
   display: grid;
   gap: 15px;
@@ -1231,6 +1247,61 @@ details[open] {
 }
 .properties dd {
   text-align: right;
+}
+.invite-sizing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.invite-sizing label {
+  color: var(--ink);
+  font-weight: 650;
+}
+.invite-sizing small,
+#pending-list small {
+  display: block;
+  margin-top: 4px;
+}
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+}
+.stepper button {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--brand-text);
+  font-size: 23px;
+}
+.stepper button:hover:not(:disabled) {
+  background: var(--brand-soft);
+}
+.stepper input {
+  appearance: textfield;
+  width: 56px;
+  text-align: center;
+  font-weight: 650;
+  border: 0;
+  border-radius: 7px;
+  background: var(--hover);
+  font-variant-numeric: tabular-nums;
+}
+.stepper input::-webkit-inner-spin-button,
+.stepper input::-webkit-outer-spin-button {
+  appearance: none;
+}
+#pending-list .grant:first-child {
+  padding-top: 0;
+}
+#pending-list .grant:last-child {
+  border-bottom: 0;
 }
 .steps {
   display: grid;
@@ -1648,6 +1719,12 @@ details[open] {
   .padded {
     padding: 17px;
   }
+  .padded.between > .actions.wrap {
+    width: 100%;
+  }
+  .padded.between > .actions.wrap > .btn {
+    flex: 1 1 auto;
+  }
   .filters {
     gap: 9px;
     padding: 13px;
@@ -1657,6 +1734,12 @@ details[open] {
   }
   .filters select {
     max-width: 48%;
+  }
+  .worker-filters .search {
+    flex-basis: 100%;
+  }
+  .worker-filters select {
+    max-width: 72%;
   }
   .welcome {
     gap: 18px;

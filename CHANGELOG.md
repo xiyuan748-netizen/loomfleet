@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1 · 2026-12-24 · Preview
+
+- Invite 2–64 workers in a single download. Extract the ZIP on the hub and give each owner one numbered JSON file. The single-invitation flow is still available.
+- List unused invitations and expire one by reference. A paired worker stays connected. Older unnumbered invitations can still be expired together.
+- Search workers by invitation filename, name, platform, version, adapter or tool. Filter by status. Distinguish same-name workers when assigning a task.
+- Keep hub-generated invitation filenames out of project snapshots. The CLI refuses to write invitations into the active project.
+- Keep existing 0.3.0 pairings, history and daily policy when reopening the same profile. See [upgrade steps](docs/operations.md#upgrade-from-030).
+
 ## 0.3.0 · 2026-12-24 · Preview
 
 ### Start and connect

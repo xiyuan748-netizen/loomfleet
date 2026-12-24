@@ -282,6 +282,7 @@ def prepare(folder, destination, *, keep_project=False):
             auto=False,
             grants={},
             tickets={},
+            invite_labels={},
         )
         state["rtc_keys"] = {
             k: v

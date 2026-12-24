@@ -8,6 +8,7 @@ import argparse
 import contextlib
 import hashlib
 import http.client
+import io
 import json
 import math
 import os
@@ -18,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 from pathlib import Path
 
 HOST = "127.0.0.1"
@@ -108,7 +110,8 @@ def exercise(root, args):
             require(
                 reply.status == 200, f"Test operation {op} returned HTTP {reply.status}"
             )
-            return json.loads(reply.read())
+            data = reply.read()
+            return data if op == "pair_batch" else json.loads(data)
 
     def wait(predicate, action):
         until = time.monotonic() + 60
@@ -143,7 +146,7 @@ def exercise(root, args):
     def workers(state):
         return sorted(k for k in state["nodes"] if k != state["local"])
 
-    def check(n, ids, mode):
+    def check(n, ids, mode, references):
         if mode == "probe":
             (project / "note.md").write_text(f"one\ntwo\n{n}", encoding="utf-8")
             task = dict(mode="probe", files=["note.md"])
@@ -182,6 +185,12 @@ def exercise(root, args):
             f"cycle {n}",
         )
         require(workers(state) == ids, "Worker identities changed")
+        if references:
+            require(
+                references == {k: state["nodes"][k].get("invitation") for k in ids}
+                and state["invitation_count"] == 0,
+                "The batch or a worker reference changed",
+            )
         run = call("inspect", id=rid)
         require(run["status"] == "done", f"Cycle {n} did not complete")
         if mode == "probe":
@@ -216,9 +225,20 @@ def exercise(root, args):
 
     try:
         start_hub()
-        for i in range(3):
+        if args.batch:
+            archive = call("pair_batch", count=4)
+            with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
+                items = [json.loads(bundle.read(name)) for name in bundle.namelist()]
+            require(len(items) == 4, "Expected four invitations")
+            unused = items.pop()
+            require(
+                call("expire_invite", reference=unused["reference"])["expired"],
+                "Could not expire an unused invitation",
+            )
+        else:
+            items = [call("pair") for _ in range(3)]
+        for i, data in enumerate(items):
             invite = root / f"w{i}.invite.json"
-            data = call("pair")
             require(
                 data["hosts"] == [HOST] and data["port"] == port,
                 "Expected local invitation",
@@ -227,6 +247,14 @@ def exercise(root, args):
             spawn(f"w{i}", "join", str(invite))
         state = wait(lambda s: len(workers(s)) == 3, "enrollment")
         ids = workers(state)
+        references = {}
+        if args.batch:
+            references = {k: state["nodes"][k]["invitation"] for k in ids}
+            require(
+                len(set(references.values())) == 3
+                and set(references.values()) == {item["reference"] for item in items},
+                "Expected three distinct references from the batch",
+            )
         builds = sorted(
             (state["nodes"][k]["arch"], state["nodes"][k]["version"]) for k in ids
         )
@@ -251,7 +279,7 @@ def exercise(root, args):
                 action = "restart-hub"
                 time.sleep(2.5)
             mode = MODES[(n - 1) % len(MODES)]
-            check(n, ids, mode)
+            check(n, ids, mode, references)
             elapsed = time.monotonic() - start
             times.append(elapsed)
             print(
@@ -277,6 +305,7 @@ def exercise(root, args):
                     event="finished",
                     total=len(times),
                     p50=round(statistics.median(times), 3),
+                    p95=round(sorted(times)[math.ceil(0.95 * len(times)) - 1], 3),
                 )
             ),
             flush=True,
@@ -299,6 +328,11 @@ def main():
     )
     parser.add_argument(
         "--rosetta", action="store_true", help="Run one Intel worker on Apple silicon"
+    )
+    parser.add_argument(
+        "--batch",
+        action="store_true",
+        help="Issue four invitations together, expire one and check the other three (0.3.1+)",
     )
     args = parser.parse_args()
     if args.cycles < 1 or args.interval < 0 or not math.isfinite(args.interval):

@@ -2,11 +2,11 @@
 
 **一台电脑保管项目，其他电脑按需接单。** 让另一台 Mac 复核文稿，让 Linux 主机核对数据，或把需要特定软件的工作交给装有它的 Windows 电脑。各台电脑可以使用不同的 Agent，无需预先复制整个项目。
 
-[English](README.md) · [下载 0.3.0](https://github.com/xiyuan748-netizen/loomfleet/releases/tag/v0.3.0) · [中文上手指南](docs/getting-started.zh-CN.md) · [验证记录](docs/verification.md) · [MIT 许可证](LICENSE)
+[English](README.md) · [下载 0.3.1](https://github.com/xiyuan748-netizen/loomfleet/releases/tag/v0.3.1) · [中文上手指南](docs/getting-started.zh-CN.md) · [验证记录](docs/verification.md) · [MIT 许可证](LICENSE)
 
 ![三台执行设备在线，五项文件任务已完成，一份发货文件待确认](docs/console.zh-CN.png)
 
-*实测截图使用示例数据。三个执行进程在同一台 Mac 上运行，两个进程用本地模型完成生成和复核，另外五项文件任务无需模型。*
+*截图来自 0.3.0 的示例项目。三个执行进程在同一台 Mac 上运行，两个进程用本地模型完成生成和复核，另外五项文件任务无需模型。*
 
 ## 先用一台电脑试
 
@@ -14,12 +14,12 @@
 
 | 操作系统 | 下载 | 启动方式 |
 | --- | --- | --- |
-| macOS 13 及以上 | [Apple 芯片和 Intel 通用版](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-macos-universal.zip) | 打开 **Loomfleet.app** |
-| Windows | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-windows-x64.zip) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-windows-arm64.zip) | 双击 **Start.cmd** |
-| Linux，glibc | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-linux-x64.tar.gz) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-linux-arm64.tar.gz) | 运行 `./Start.sh` |
-| Linux，musl | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-linux-x64-musl.tar.gz) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-linux-arm64-musl.tar.gz) | 运行 `./Start.sh` |
+| macOS 13 及以上 | [Apple 芯片和 Intel 通用版](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.1/loomfleet-0.3.1-macos-universal.zip) | 打开 **Loomfleet.app** |
+| Windows | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.1/loomfleet-0.3.1-windows-x64.zip) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.1/loomfleet-0.3.1-windows-arm64.zip) | 双击 **Start.cmd** |
+| Linux，glibc | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.1/loomfleet-0.3.1-linux-x64.tar.gz) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.1/loomfleet-0.3.1-linux-arm64.tar.gz) | 运行 `./Start.sh` |
+| Linux，musl | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.1/loomfleet-0.3.1-linux-x64-musl.tar.gz) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.1/loomfleet-0.3.1-linux-arm64-musl.tar.gz) | 运行 `./Start.sh` |
 
-这是供可信设备试用的预发布版。请核对 [SHA-256 校验值](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/SHA256SUMS)。Mac 版仅做了本地临时签名，尚未通过 Apple 公证。Windows 版未签名，目前仅在 Wine 下验证了命令行。若系统阻止打开，请遵循所在组织的安全要求，也可选择[源码安装](#从源码运行)。
+这是供可信设备试用的预发布版。请核对 [SHA-256 校验值](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.1/SHA256SUMS)。Mac 版仅做了本地临时签名，尚未通过 Apple 公证。Windows 版未签名，目前仅在 Wine 下验证了命令行。若系统阻止打开，请遵循所在组织的安全要求，也可选择[源码安装](#从源码运行)。
 
 1. 首次打开选「体验本机演示」。三个独立进程会收到同一份示例文件、核对内容并回传结果。演示退出时清理临时目录。
 2. 选择这台电脑做总控，在工作台点击「运行示例质检」。先看四条示例订单中哪些有空值、哪些缺列。
@@ -29,9 +29,11 @@
 
 ## 接入另外两台电脑
 
-1. 在总控点击「邀请」，给每台电脑各下载一份邀请文件，通过私密渠道分别传递。每份只可首次配对一次，24 小时后过期。
-2. 在另外两台电脑上打开程序，选择加入，导入邀请。通过独立可信渠道核对总控识别码，然后确认连接。
-3. 保持程序运行。总控「设备」页会显示在线状态。可以直接派发文件任务，需要模型时再由每台电脑的机主选择允许使用的 Agent。
+1. 在总控点击「邀请」，数量选 **2**，下载 ZIP 到项目目录以外。在总控解压，**每台电脑只私发一份不同编号的 JSON**，不要发送整个 ZIP。
+2. 在另外两台电脑上选择「加入」，打开各自的 JSON 文件。通过独立可信渠道核对总控识别码，确认连接后保持程序运行。
+3. 在总控打开「设备」，点「检查连接」。设备重名时，可以按邀请编号查找。需要使用模型时，再由每台电脑的机主选择允许的 Agent。
+
+邀请一台时直接下载 JSON，多台时每批最多 64 份。每份只能首次配对一次，24 小时后过期。发错了可以在「邀请 → 管理邀请」里单独作废未用的那一份。[三台电脑接入指南](docs/getting-started.zh-CN.md#三台电脑接入)
 
 项目电脑同时负责调度，无需另买服务器。局域网可直连，跨网需要可访问的地址或自己的信令与转发节点。总控关机时，依赖它的新任务会等待。[网络条件与常见问题](docs/getting-started.zh-CN.md#连接不上时)
 
@@ -60,7 +62,7 @@
 准备 Git、Python 3.11 及以上版本，激活虚拟环境后运行以下命令。首次安装依赖需要联网。
 
 ```sh
-git clone --branch v0.3.0 --depth 1 https://github.com/xiyuan748-netizen/loomfleet.git
+git clone --branch v0.3.1 --depth 1 https://github.com/xiyuan748-netizen/loomfleet.git
 cd loomfleet
 python -m pip install .
 loomfleet demo

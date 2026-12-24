@@ -233,6 +233,7 @@ def test_control_boundaries(fleet):
         "common.js",
         "reports.js",
         "forms.js",
+        "invitations.js",
         "mark.svg",
     ):
         status, body = query("/" + asset, "GET", body=None)
@@ -384,3 +385,49 @@ def test_budget_cli(fleet):
     assert json.loads(cli("budget", "--pause"))["mode"] == "paused"
     assert cli("budget", "--unlimited", "--limit", "10", code=2)
     assert json.loads(cli("budget"))["mode"] == "paused"
+
+
+def test_invitation_zip_and_selective_revoke(fleet, tmp_path):
+    import zipfile
+
+    cli, boot, profile, _, _ = fleet
+    process = boot("--no-worker")
+    pack = tmp_path / "团队 2.invites.zip"
+    assert "1–64" in cli("invite", pack, "--count", 65, code=2)
+    assert ".invites.zip" in cli(
+        "invite", tmp_path / "worker.json", "--count", 2, code=2
+    )
+    assert "outside" in cli(
+        "invite", profile / "Project" / pack.name, "--count", 2, code=2
+    )
+    assert json.loads(cli("invitations")) == dict(items=[], legacy=0)
+    assert "outside" in cli("invite", profile / "Project" / "shortcut.json", code=2)
+    response = cli("invite", pack, "--count", 3)
+    assert "3 single-use" in response and "Never share the ZIP" in response
+    assert "Extract" in cli("inspect-invite", pack, code=2)
+    with zipfile.ZipFile(pack) as archive:
+        items = [tmp_path / name for name in archive.namelist()]
+        for item in items:
+            item.write_bytes(archive.read(item.name))
+    assert len(items) == 3
+    process.terminate()
+    process.wait(10)
+    boot("--no-worker")
+    details = [json.loads(cli("inspect-invite", item)) for item in items]
+    assert len({item["code"] for item in details}) == 1
+    assert details[0]["code"] in response
+
+    def cancel(i):
+        return json.loads(cli("expire-invite", details[i]["reference"]))["expired"]
+
+    assert cancel(1) and not cancel(1)
+    assert cli("join", items[1], "--once", home=tmp_path / "rejected", code=2)
+    cli("join", items[0], "--once", home=tmp_path / "a")
+    assert not cancel(0)
+    assert [item["reference"] for item in json.loads(cli("invitations"))["items"]] == [
+        details[2]["reference"]
+    ]
+    cli("join", items[2], "--once", home=tmp_path / "b")
+    assert json.loads(cli("invitations"))["items"] == []
+    assert len(json.loads(cli("status"))["nodes"]) == 3
+    assert json.loads(cli("budget"))["total"] == 0

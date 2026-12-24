@@ -192,6 +192,21 @@ def check():
                 page.keyboard.press("Escape")
                 page.locator('#side [data-key="devices"]').click()
                 page.locator(".worker-card").wait_for()
+                page.locator("#worker-query").fill("Studio")
+                assert page.locator(".worker-card").count() == 1
+                page.locator("#main [data-do=invite]").click()
+                with page.expect_download() as single:
+                    page.locator("#sheet [data-do=download-invite]").click()
+                invitation = json.loads(single.value.path().read_bytes())
+                assert invitation["reference"] in single.value.suggested_filename
+                assert invitation["ticket"] not in page.content()
+                page.locator("#invite-manage [data-do=pending-invites]").click()
+                page.locator("#sheet [data-do=expire-invite]").click()
+                page.locator("#confirm [data-do=accept]").click()
+                page.locator("#find-invite").wait_for(state="detached")
+                page.keyboard.press("Escape")
+                assert page.locator("#worker-query").input_value() == "Studio"
+                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                 page.locator('#side [data-key="settings"]').click()
                 page.locator("#settings-form").wait_for()
                 page.close()

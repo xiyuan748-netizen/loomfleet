@@ -198,6 +198,12 @@ final class Controller: ObservableObject {
     guard url.isFileURL, !pending, !running, phase == .idle,
       ["new", "pending"].contains(role)
     else { return }
+    if url.pathExtension.lowercased() == "zip" {
+      problem = t(
+        "Ask the hub owner to extract the ZIP and send only your .invite.json file.",
+        "请让总控机主解压 ZIP，只发给你一份 .invite.json 邀请文件。")
+      return
+    }
     let properties = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
     guard properties?.isRegularFile == true,
       (properties?.fileSize ?? Int.max) < 65536,

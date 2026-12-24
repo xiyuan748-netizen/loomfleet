@@ -174,6 +174,7 @@ struct Invitation: Decodable {
   let hosts: [String]
   let port: Int
   let expires: Int?
+  let reference: String?
   let code: String
   let signal: String?
 }

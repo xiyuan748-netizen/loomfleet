@@ -24,6 +24,12 @@ struct SheetWindow: View {
           )
           .fixedSize(horizontal: false, vertical: true)
           Text(invitation.code).font(.title2.monospaced().weight(.medium)).textSelection(.enabled)
+          if let reference = invitation.reference {
+            HStack {
+              Text(t("Invitation reference", "邀请编号")).foregroundStyle(.secondary)
+              Text(reference).font(.body.monospaced()).textSelection(.enabled)
+            }
+          }
           if invitation.signal != nil {
             Text(t("This build supports direct connections only.", "此版本仅支持直连。")).foregroundStyle(
               .secondary)

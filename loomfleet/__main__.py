@@ -120,7 +120,22 @@ def cli(argv=None):
     h.add_argument("--host")
     h.add_argument("--headless", action="store_true")
     h.add_argument("--no-worker", action="store_true")
-    sub.add_parser("invite").add_argument("file", type=Path)
+    invite = sub.add_parser(
+        "invite", help="Save one private invitation or a ZIP for multiple workers"
+    )
+    invite.add_argument("file", type=Path)
+    invite.add_argument(
+        "--count",
+        type=int,
+        default=1,
+        help="1 JSON file or 2–64 separate invitations in a .invites.zip file",
+    )
+    sub.add_parser(
+        "invitations", help="List unused invitation references without the credentials"
+    )
+    sub.add_parser("expire-invite", help="Expire one unused invitation").add_argument(
+        "reference"
+    )
     migrate = sub.add_parser(
         "import-profile",
         help="Copy an offline Loomfleet profile on this computer. The project stays in place.",
@@ -327,7 +342,11 @@ def cli(argv=None):
     elif cmd == "panel":
         lifecycle.panel()
     elif cmd == "invite":
-        lifecycle.invite(args.file)
+        lifecycle.invite(args.file, args.count)
+    elif cmd == "invitations":
+        print(m.dump(m.call(dict(op="invitations"))))
+    elif cmd == "expire-invite":
+        print(m.dump(m.call(dict(op="expire_invite", reference=args.reference))))
     elif cmd == "inspect-invite":
         print(m.dump(node.invitation_summary(lifecycle.read_invite(args.file))))
     elif cmd == "join":

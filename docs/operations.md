@@ -25,22 +25,41 @@ The default private profile is `~/.loomfleet`. To relocate it, set `LOOM_HOME` b
 
 ### Pairing
 
-On the hub, use **Invite** or issue one private JSON file per device.
+On the hub, use **Invite** and select the number of computers. For one computer, download the JSON file. For 2–64 computers, download the ZIP, extract it on the hub and privately send **one different JSON file to each owner**. The ZIP contains every invitation. Keep it private and outside your project. Issue another batch for a larger team.
+
+<img src="invite.png" alt="Invite two workers and download the ZIP. Sample address and hub code obscured." width="420">
+
+To issue one invitation from the terminal, change to a private directory outside the project and run the following.
 
 ```sh
 loomfleet invite studio.invite.json
 ```
 
-Keep invitations outside your project. Transfer the file privately to one worker. On that worker, inspect the address and compare the displayed hub code with the owner by a separate trusted channel **before** joining. The CLI join command accepts the invitation without an extra prompt.
+For two workers, use the batch command. The second command shows references and expiration times without exposing the credentials.
+
+```sh
+loomfleet invite studio.invites.zip --count 2
+loomfleet invitations
+```
+
+For each handoff, record which owner received which filename. A reference identifies the invitation that was used. It cannot prove that the intended recipient opened it. On the worker, inspect the address and compare the displayed hub code with the owner by a separate trusted channel **before** joining. Substitute the actual JSON filename below. The CLI join command accepts the invitation without an extra prompt.
 
 ```sh
 loomfleet inspect-invite studio.invite.json
 loomfleet join studio.invite.json
 ```
 
-The enrollment window is 24 hours. After joining, delete the invitation from both ends. Leave the worker running. Use `loomfleet worker` to reconnect after quitting. In the dashboard, **Workers → Check connections** runs a probe. Each machine needs a network path to the hub. See [networks](#networks).
+The enrollment window is 24 hours. Each invitation allows one first pairing. After joining, delete the invitation from both ends. Delete the ZIP after distribution. Leave the worker running. Use `loomfleet worker` to reconnect after quitting. In the dashboard, **Workers → Check connections** runs a probe. Each machine needs a network path to the hub. See [networks](#networks).
+
+**If a file is lost**, open **Invite → Manage invitations**, search by number or original filename and expire the unused invitation. The CLI equivalent is `loomfleet expire-invite REFERENCE`, using a reference from `loomfleet invitations`. If the whole ZIP was exposed, expire all affected invitations. Check **Workers** for unexpected enrollments and revoke those devices separately. Expiring invitations has no effect on existing connections. Older unnumbered invitations can be expired with the entire pending list.
 
 For an optional per-user worker at login, pair once with `loomfleet join studio.invite.json --once`, then run `loomfleet autostart` from a persistent installation. Run `loomfleet stop-service` to remove the login entry. Windows starts on the next sign-in, Linux requires user systemd, and macOS uses launchd. Stop the foreground worker first. Do not also start a GUI worker with the same identity. Remove the entry before changing the install path or migrating a profile.
+
+## Upgrade from 0.3.0
+
+Finish queued work, back up the project and profile, then quit the old program. If a login entry launches the old worker, remove it before changing installation paths. Reopen 0.3.1 with the same profile, project, address and ports. There is no import step for this update. Never start both copies with the same identity. Verify the device list, history and model policy. Older outstanding invitations remain usable until first use, expiry or cancellation. They have no searchable reference.
+
+The hub can be upgraded first. A 0.3.0 worker can import its individual JSON file from a new batch. Reopen paired workers with their existing profiles and use **Check connections**. Recreate login entries as needed.
 
 ## Upgrade from 0.2
 

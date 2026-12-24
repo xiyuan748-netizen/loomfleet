@@ -11,7 +11,6 @@ import {
   confirmDialog,
   ctx,
   dialog,
-  download,
   field,
   fmt,
   goals,
@@ -32,6 +31,7 @@ import {
   timestamp,
 } from "./common.js";
 import { detail } from "./reports.js";
+import "./invitations.js";
 
 const cancel = () => button(t("Cancel", "取消"), "close");
 const tag = (label) => `<span class="tag">${h(label)}</span>`;
@@ -47,7 +47,7 @@ const tools = () => [
 const nodeOptions = () =>
   activeNodes()
     .map(([id, n]) =>
-      option(id, n.name + (n.online ? "" : " · " + t("Offline", "离线"))),
+      option(id, nodeName(id) + (n.online ? "" : " · " + t("Offline", "离线"))),
     )
     .join("");
 const folderNote = () =>
@@ -172,7 +172,7 @@ export async function create(key = "") {
  ${field(t("First assignment", "首个接单设备"), "target", `<select id="target">${option("", t("Any available worker", "自动选择设备"))}${nodeOptions()}</select>`)}
  <fieldset><legend>${t("Restrict every step to these workers", "将所有步骤限制在以下设备")}</legend>
  <div id="worker-pool" class="choices">${activeNodes()
-   .map(([id, n]) => check(id, n.name))
+   .map(([id]) => check(id, nodeName(id)))
    .join("")}</div>
  <small>${t("Leave empty to use any eligible worker.", "留空即允许所有匹配设备。")}</small></fieldset>
  ${field(t("Maximum queue time per step", "每一步最长排队时间"), "timeout", `<select id="timeout">${[1, 6, 24, 72, 168].map((n) => option(n, n + t(" hours", " 小时"), n === 24)).join("")}</select>`)}
@@ -404,37 +404,115 @@ export async function create(key = "") {
   });
 }
 
+const workerStates = {
+  available: t("Available", "空闲"),
+  busy: t("Busy", "忙碌"),
+  offline: t("Offline", "离线"),
+  paused: t("Paused", "已暂停"),
+};
+function workerState(n) {
+  if (n.paused) return "paused";
+  if (!n.online) return "offline";
+  return n.busy ? "busy" : "available";
+}
+const osName = (n) => (n.os === "Darwin" ? "macOS" : n.os);
 function workerCard([id, n]) {
   const engines = (n.engines || []).filter((k) => k !== "builtin");
-  const status = n.paused
-    ? t("Paused", "已暂停")
-    : !n.online
-      ? t("Offline", "离线")
-      : n.busy
-        ? t("Busy", "忙碌")
-        : t("Available", "空闲");
-  return `<section class="card worker-card"><div class="between"><span class="live ${n.online && !n.paused ? "" : "off"}"><i></i>${status}</span>${maybe(id === ctx.board.local, tag(t("Hub", "总控")))}</div>
- <div class="line">${boxIcon("devices", n.online ? "indigo" : "muted")}<div class="row-copy"><h2>${h(n.name)}</h2><small>${h([n.os === "Darwin" ? "macOS" : n.os, n.arch, n.cpu ? n.cpu + t(" cores", " 核") : ""].filter(Boolean).join(" · ") || "—")}</small></div></div>
+  const status = workerStates[workerState(n)];
+  return `<section class="card worker-card"><div class="between"><span class="live ${n.online && !n.paused ? "" : "off"}"><i></i>${status}</span>${maybe(id === ctx.board.local, tag(t("Hub", "总控")))}${maybe(n.invitation, `<code class="worker-code" title="${t("Invitation reference", "邀请编号")}">${h(n.invitation)}</code>`)}</div>
+ <div class="line">${boxIcon("devices", n.online ? "indigo" : "muted")}<div class="row-copy"><h2 title="${h(nodeName(id))}">${h(n.name)}</h2><small>${h([osName(n), n.arch, n.cpu ? n.cpu + t(" cores", " 核") : ""].filter(Boolean).join(" · ") || "—")}</small></div></div>
  <div class="tags">${engines.map(tag).join("") || tag(t("Local tools only", "仅本地工具"))}${tag((n.recipes?.length || 0) + t(" tools", " 个工具"))}</div>
- <div class="between"><small>${h(timestamp(n.last, true))}</small>${button(t("Manage", "管理"), "worker", "settings", "small", id)}</div>
+ <div class="between"><small>${h(timestamp(n.last, true))}</small>${button(t("Manage", "管理"), "worker", "settings", "small", id, `aria-label="${h(t("Manage ", "管理 ") + nodeName(id))}"`)}</div>
  </section>`;
 }
 export function devices(title) {
-  const b = ctx.board;
+  const prompt = t(
+    "Name, tool or invitation reference",
+    "名称、工具或邀请编号",
+  );
   return `${title(t("Workers", "设备"), t("Each trusted computer pulls its own assignments.", "每台已配对的电脑会主动领取适合自己的任务。"), button(t("Invite worker", "邀请设备"), "invite", "plus", "primary"))}
- <div class="worker-grid">${activeNodes().map(workerCard).join("")}</div>
- <section class="card padded between wrap"><div><h2>${t("Connections", "连接管理")}</h2>
- <p>${fmt(b.invitation_count)} ${t("unused invitations", "份有效邀请")} · TLS ${b.port} · ${h(b.endpoint || t("Automatic address", "自动选择地址"))}</p></div>
- <div class="actions wrap">${button(t("Check connections", "检查连接"), "create", "pulse", "", "probe")}${button(t("Expire invitations", "作废邀请"), "invalidate", "x", "", "", b.invitation_count ? "" : "disabled")}</div>
- </section>
- <section class="card padded between wrap"><div><h2>${t("Remote workspaces", "远程工作空间")}</h2><p>${t("Grant an MCP client access to specific files for a limited time.", "让 MCP 客户端在限定时间内读写指定文件，修改需经你确认。")}</p></div>
- <div class="actions wrap">${button(t("View access", "查看授权"), "grants", "lock")}${button(t("New grant", "新建授权"), "grant", "plus")}</div></section>`;
+  <section class="card">
+  <div class="padded between wrap">
+    <div><h2 id="online-count"></h2><p id="pairing-summary"></p></div>
+    <div class="actions wrap">${button(t("Check connections", "检查连接"), "create", "pulse", "", "probe")}${button(t("Manage invitations", "管理邀请"), "pending-invites", "layers")}</div>
+  </div>
+  <div class="filters worker-filters">
+    <label class="search">${icon("search")}<input id="worker-query" type="search" aria-label="${prompt}" placeholder="${prompt}" maxlength="120" autocomplete="off" spellcheck="false"></label>
+    <select id="worker-status" aria-label="${t("Worker status", "设备状态")}">${option("", t("All statuses", "全部状态"))}${Object.entries(
+      workerStates,
+    )
+      .map(([key, label]) => option(key, label))
+      .join("")}</select>
+    <small id="worker-matches" role="status"></small>
+  </div>
+  </section>
+  <div id="worker-results"></div>
+  <section class="card padded between wrap"><div><h2>${t("Remote workspaces", "远程工作空间")}</h2><p>${t("Grant an MCP client access to specific files for a limited time.", "让 MCP 客户端在限定时间内读写指定文件，修改需经你确认。")}</p></div>
+  <div class="actions wrap">${button(t("View access", "查看授权"), "grants", "lock")}${button(t("New grant", "新建授权"), "grant", "plus")}</div></section>`;
 }
+export function refreshDevices(replace) {
+  const b = ctx.board,
+    nodes = activeNodes().sort(
+      ([a, x], [c, y]) =>
+        Number(c === b.local) - Number(a === b.local) ||
+        (x.invitation || "").localeCompare(y.invitation || ""),
+    );
+  const online = nodes.filter(([, n]) => n.online).length;
+  const query = $("#worker-query"),
+    status = $("#worker-status");
+  const q = query.value.trim().normalize("NFC").toLowerCase();
+  const rows = nodes.filter(([id, n]) => {
+    if (status.value && workerState(n) !== status.value) return false;
+    if (!q) return true;
+    const tools = n.recipes || [];
+    return [
+      id,
+      n.name,
+      osName(n),
+      n.arch,
+      n.version,
+      n.invitation ? `loomfleet-${n.invitation}.invite.json` : "",
+      ...(n.engines || []),
+      ...(n.skills || []),
+      ...tools,
+      ...tools.map(recipe),
+    ].some((value) => value?.normalize("NFC").toLowerCase().includes(q));
+  });
+  $("#online-count").textContent =
+    `${fmt(online)} / ${fmt(nodes.length)}` + t(" online", " 台在线");
+  $("#pairing-summary").textContent =
+    fmt(b.invitation_count) +
+    t(" unused invitations", " 份未用邀请") +
+    ` · TLS ${b.port} · ` +
+    (b.endpoint || t("Automatic address", "自动选择地址"));
+  $("#main [data-do=pending-invites]").disabled = !b.invitation_count;
+  const count = fmt(rows.length) + t(" shown", " 台匹配");
+  if ($("#worker-matches").textContent !== count)
+    $("#worker-matches").textContent = count;
+  const results = $("#worker-results");
+  replace(
+    results,
+    rows.length
+      ? `<div class="worker-grid">${rows.map(workerCard).join("")}</div>`
+      : `<div class="card empty"><h2>${t("No matching workers", "没有匹配的设备")}</h2>${button(t("Clear filters", "清除筛选"), "reset-workers", "x", "small")}</div>`,
+  );
+}
+on("reset-workers", () => {
+  $("#worker-status").value = "";
+  const query = $("#worker-query");
+  query.value = "";
+  query.dispatchEvent(new Event("input"));
+  query.focus();
+});
+
 on("worker", (id) => {
   const n = ctx.board.nodes[id];
   const local = id === ctx.board.local;
   const pairs = [
     [t("Worker ID", "设备编号"), id],
+    ...(n.invitation
+      ? [[t("Invitation reference", "邀请编号"), n.invitation]]
+      : []),
     [
       t("System", "操作系统"),
       [n.os === "Darwin" ? "macOS" : n.os, n.arch].filter(Boolean).join(" · "),
@@ -451,7 +529,7 @@ on("worker", (id) => {
  <h3>${t("Available tools", "可用工具")}</h3><div class="tags">${(n.recipes || []).map((r) => tag(recipe(r))).join("")}</div>
  ${!local ? hint(t("This worker controls its own model permissions.", "模型使用权限由执行设备的机主决定。")) : ""}`;
   dialog(
-    n.name,
+    nodeName(id),
     body,
     (local
       ? button(
@@ -494,75 +572,6 @@ on("disable", async (id) => {
   $("#sheet").close();
   await ctx.refresh();
 });
-on("invite", async () => {
-  const b = ctx.board;
-  const candidates = await api("addresses").catch(() => null);
-  const addr = candidates
-    ? candidates.hosts.join(" · ")
-    : b.endpoint || t("Choose an address in settings", "请先在设置中选择地址");
-  const items = [
-    t(
-      "Download one single-use invitation per computer.",
-      "为每台电脑分别下载一份一次性邀请。",
-    ),
-    t(
-      "Transfer it privately. It expires after 24 hours.",
-      "通过私密渠道传给机主，邀请在 24 小时后失效。",
-    ),
-    t(
-      "Open Loomfleet on the other computer, choose Join and select this file. Keep the worker running.",
-      "在另一台电脑打开 Loomfleet，选择加入并打开邀请文件，保持工作端运行。",
-    ),
-  ];
-  const body = `<ol class="steps">${items.map((i) => `<li>${h(i)}</li>`).join("")}</ol>
- <div class="path-label">${icon("link")}<span>${h(addr)} · TLS ${b.port}</span></div>
- ${candidates?.code ? `<div class="path-label">${icon("verified")}<span>${t("Compare hub code", "核对总控识别码")} · <code class="hub-code">${h(candidates.code)}</code></span></div>` : ""}
- ${hint(t("The worker must be able to reach this hub. Do not publish invitations or add them to a project.", "工作端必须能访问这台总控。请勿公开邀请文件或将其放入项目。"), "warn")}`;
-  dialog(
-    t("Invite a worker", "邀请执行设备"),
-    body,
-    button(
-      t("Address settings", "地址设置"),
-      "nav",
-      "settings",
-      "",
-      "settings",
-    ) +
-      button(
-        t("Download invitation", "下载邀请文件"),
-        "download-invite",
-        "download",
-        "primary",
-      ),
-    "sheet",
-    "narrow",
-  );
-});
-on("download-invite", async () => {
-  const blob = await api("pair");
-  download("loomfleet-" + Date.now() + ".invite.json", blob);
-  notify(
-    t(
-      "Invitation created. Use it on one trusted computer.",
-      "邀请已生成，请只交给一台可信设备。",
-    ),
-  );
-  await ctx.refresh();
-});
-on("invalidate", async () => {
-  if (
-    !(await confirmDialog(
-      t("Expire all invitations?", "作废所有未使用的邀请？"),
-      t("Already paired workers stay connected.", "已经配对的设备会保持连接。"),
-      t("Expire", "确认作废"),
-      true,
-    ))
-  )
-    return;
-  await api("invalidate");
-  await ctx.refresh();
-});
-
 on("grants", async () => {
   const grants = await api("grants");
   const rows = grants

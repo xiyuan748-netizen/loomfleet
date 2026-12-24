@@ -19,6 +19,7 @@ import {
   maybe,
   modes,
   notify,
+  nodeName,
   on,
   option,
   reason,
@@ -32,7 +33,13 @@ import {
   zh,
   confirmDialog,
 } from "./common.js";
-import { devices, preferences, create, budgetCard } from "./forms.js";
+import {
+  devices,
+  refreshDevices,
+  preferences,
+  create,
+  budgetCard,
+} from "./forms.js";
 import { detail, refreshDetail } from "./reports.js";
 
 const labels = {
@@ -91,7 +98,7 @@ function workerRow([id, n]) {
   const agents = (n.engines || []).filter((k) => k !== "builtin");
   return `<button type="button" class="worker-mini" data-do="worker" data-key="${h(id)}">
  <span class="pc ${n.online && !n.paused ? "online" : ""}">${icon("devices", 19)}<i></i></span>
- <span class="row-copy"><b>${h(n.name)}</b><small>${h([n.os === "Darwin" ? "macOS" : n.os, agents.length ? agents.join(", ") : n.online ? t("Local tools", "本地工具") : t("Offline", "离线")].filter(Boolean).join(" · "))}</small></span>
+ <span class="row-copy"><b>${h(nodeName(id))}</b><small>${h([n.os === "Darwin" ? "macOS" : n.os, agents.length ? agents.join(", ") : n.online ? t("Local tools", "本地工具") : t("Offline", "离线")].filter(Boolean).join(" · "))}</small></span>
  ${maybe(id === ctx.board.local, `<span class="tag">${t("Hub", "总控")}</span>`)}
  ${maybe(n.paused, `<span class="tag">${t("Paused", "已暂停")}</span>`)}${icon("right", 15)}</button>`;
 }
@@ -259,7 +266,15 @@ async function refresh(force = false) {
       top();
     document.title = labels[ctx.page] + " · Loomfleet";
     if (ctx.page === "home") replace(main, home());
-    if (ctx.page === "devices") replace(main, devices(title));
+    if (ctx.page === "devices") {
+      if (!$("#worker-query")) {
+        main._last = "";
+        main.innerHTML = devices(title);
+        $("#worker-query").oninput = () => refreshDevices(replace);
+        $("#worker-status").onchange = () => refreshDevices(replace);
+      }
+      refreshDevices(replace);
+    }
     if (ctx.page === "settings" && (force || initial || !$("#settings-form"))) {
       main._last = "";
       const view = await preferences(title);

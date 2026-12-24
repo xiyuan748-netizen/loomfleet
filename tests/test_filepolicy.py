@@ -18,6 +18,9 @@ def test_policy_for_selection_model_workspace_and_clone(hub):
         "sales/résumé (1).csv",
         "node.json",
         "staging.invite.json",
+        "workers.invites.zip",
+        "workers.invites (1).zip",
+        "worker.invite 2.json",
         "signing.p12",
         "source/cache.sqlite3",
     ):
@@ -33,6 +36,9 @@ def test_policy_for_selection_model_workspace_and_clone(hub):
         "private/budget.csv",
         "sales/draft.csv",
         "staging.invite.json",
+        "workers.invites.zip",
+        "workers.invites (1).zip",
+        "worker.invite 2.json",
         "node.json",
     ):
         with pytest.raises(ValueError):

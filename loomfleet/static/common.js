@@ -322,8 +322,14 @@ export const field = (label, id, markup, note = "") =>
   `<div class="field"><label for="${id}">${h(label)}</label>${markup}${note ? `<small>${h(note)}</small>` : ""}</div>`;
 export const activeNodes = () =>
   Object.entries(ctx.board?.nodes || {}).filter(([, n]) => !n.revoked);
-export const nodeName = (id) =>
-  ctx.board.nodes[id]?.name || t("Unassigned", "未分配");
+export function nodeName(id) {
+  const n = ctx.board.nodes[id];
+  if (!n?.name) return t("Unassigned", "未分配");
+  const duplicate = activeNodes().some(
+    ([key, other]) => key !== id && other.name === n.name,
+  );
+  return duplicate ? `${n.name} · ${n.invitation || id}` : n.name;
+}
 export function theme() {
   const dark =
     ctx.theme === "dark" ||
@@ -362,7 +368,7 @@ export async function api(op, params = {}) {
       details.error || t("Could not complete this request.", "请求未完成。"),
     );
   }
-  if (op === "export" || op === "pair") return response.blob();
+  if (["export", "pair", "pair_batch"].includes(op)) return response.blob();
   return response.json();
 }
 export function download(name, blob) {

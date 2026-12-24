@@ -63,7 +63,7 @@ def valid_name(name, target=None):
         or ":" in parts[0]
         or ".git" in parts
         or parts[-1] in PRIVATE
-        or name.endswith((".invite.json", ".sealed"))
+        or name.lower().endswith((".invite.json", ".invites.zip", ".sealed"))
     ):
         raise ValueError(f"Unexpected release path: {name}")
     if target is not None:

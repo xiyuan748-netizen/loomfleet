@@ -103,13 +103,17 @@ def validate_target(inv):
 
 def invitation_summary(inv):
     validate_invite(inv)
-    return dict(
+    summary = dict(
         hosts=inv["hosts"],
         port=inv["port"],
         expires=inv.get("expires"),
         signal=inv.get("signal"),
         code=network.hub_code(inv["cert"]),
     )
+    ref = inv.get("reference")
+    if isinstance(ref, str) and re.fullmatch(r"[0-9a-f]{12}(?:-[0-9]{2})?", ref):
+        summary["reference"] = ref
+    return summary
 
 
 def init(inv):

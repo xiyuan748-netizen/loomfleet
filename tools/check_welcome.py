@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -109,9 +110,33 @@ def exercise(browser, root, snapshot=lambda *_: None):
         main.locator('#side [data-key="devices"]').click()
         click(main, "invite")
         code = main.locator(".hub-code").inner_text()
+        count = main.locator("#invite-count")
+        assert count.input_value() == "1"
+        main.locator("#more").click()
+        assert count.input_value() == "2"
+        count.fill("65")
+        assert main.locator("[data-do=download-invite]").is_disabled()
+        count.fill("3")
         with main.expect_download() as artifact:
             click(main, "download-invite")
-        invite = artifact.value.path().read_bytes()
+        assert artifact.value.suggested_filename.endswith(".invites.zip")
+        with zipfile.ZipFile(artifact.value.path()) as package:
+            files = package.namelist()
+            invites = [package.read(name) for name in files]
+        assert (
+            len(invites) == len({json.loads(data)["ticket"] for data in invites}) == 3
+        )
+        invite = invites[0]
+        reference = json.loads(invite)["reference"]
+        main.locator("#invite-manage [data-do=pending-invites]").click()
+        main.locator("#find-invite").fill(files[1])
+        assert main.locator("[data-do=expire-invite]").count() == 1
+        assert all(json.loads(data)["ticket"] not in main.content() for data in invites)
+        click(main, "expire-invite")
+        main.locator("#confirm [data-do=accept]").click()
+        main.locator("[data-do=expire-invite]").wait_for(state="detached")
+        main.locator("#find-invite").fill("")
+        assert main.locator("[data-do=expire-invite]").count() == 2
         main.keyboard.press("Escape")
         assert json.loads(invite)["hosts"] == ["127.0.0.1"]
         with start(root, "worker") as (process, worker_url):
@@ -128,12 +153,26 @@ def exercise(browser, root, snapshot=lambda *_: None):
             )
             page.locator('[data-do="join"]').wait_for()
             assert page.locator(".hub-code").inner_text() == code
+            assert reference in page.locator("#sheet").inner_text()
             assert not (root / "worker/local/node.json").exists()
             assert json.loads(invite)["ticket"] not in page.content()
             snapshot(page, "trust-zh")
             click(page, "join")
             page.get_by_text("在线，等待任务").wait_for()
             main.get_by_text("Office", exact=True).first.wait_for()
+            main.locator("#worker-query").fill(files[0])
+            assert main.locator(".worker-card").count() == 1
+            assert reference in main.locator(".worker-code").inner_text()
+            main.locator("#worker-status").select_option("paused")
+            main.locator("[data-do=reset-workers]").click()
+            assert main.locator(".worker-card").count() == 2
+            main.locator("#main [data-do=pending-invites]").click()
+            main.locator("#find-invite").wait_for()
+            assert main.locator("[data-do=expire-invite]").count() == 1
+            click(main, "invalidate")
+            main.locator("#confirm [data-do=accept]").click()
+            main.locator("#find-invite").wait_for(state="detached")
+            main.keyboard.press("Escape")
             snapshot(page, "ready-zh")
             click(page, "stop")
             page.get_by_text("已停止接单").wait_for()

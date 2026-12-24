@@ -30,7 +30,8 @@ DENIED = frozenset(
     }
 )
 SENSITIVE = re.compile(
-    r"secret|credential|password|token|private[._ -]?key|\.env\b|id_rsa|id_ed25519|keychain|auth\.json|config\.local|\.pem\b|\.invite\.json|"
+    r"secret|credential|password|token|private[._ -]?key|\.env\b|id_rsa|id_ed25519|keychain|auth\.json|config\.local|\.pem\b|"
+    r"\.invites?(?:[ _-]?\([0-9]+\)| [0-9]+)?\.(?:json|zip)|"
     r"(?:^|/)(?:invite|node|worker|hub|tools|service[-_]account|client[-_]secret)\.json(?:$|\.)|"
     r"(?:^|/)(?:ssh_config|known_hosts|authorized_keys)(?:$|\.)",
     re.IGNORECASE,

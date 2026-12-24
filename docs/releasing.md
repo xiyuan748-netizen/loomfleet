@@ -1,6 +1,6 @@
 # Maintaining the release
 
-This guide describes how the maintainer prepared the 0.3.0 artifacts. Use a clean checkout of the release commit. Keep private projects, invitations, caches and profiles outside the staging tree. Do not use an installation directory from an enrolled worker.
+This guide describes how the maintainer prepared the 0.3.1 artifacts. Use a clean checkout of the release commit. Keep private projects, invitations, caches and profiles outside the staging tree. Do not use an installation directory from an enrolled worker.
 
 ## Before building
 
@@ -31,7 +31,7 @@ python tools/macos/package.py --engines build/mac --cache build/cache --out dist
 The packaging step checks both architecture slices, compiles the SwiftUI launcher, bundles the engines and notices, and checks its ad hoc signature. A QA build with `--qa` includes test hooks and must stay in a separate output directory. Never publish it. Inspect the extracted release, including frozen Python metadata and third-party notices, for local paths before distribution.
 
 ```sh
-ditto -x -k dist/loomfleet-0.3.0-macos-universal.zip build/unpacked
+ditto -x -k dist/loomfleet-0.3.1-macos-universal.zip build/unpacked
 codesign --verify --deep --strict build/unpacked/Loomfleet.app
 arch -arm64 build/unpacked/Loomfleet.app/Contents/MacOS/Loomfleet --self-test
 arch -x86_64 build/unpacked/Loomfleet.app/Contents/MacOS/Loomfleet --self-test
@@ -45,7 +45,7 @@ The wheel contains Loomfleet and its static console. It requires a compatible Py
 
 ```sh
 uv build --wheel --out-dir dist
-git archive --format=zip --prefix=loomfleet-0.3.0/ -o dist/loomfleet-0.3.0-source.zip HEAD
+git archive --format=zip --prefix=loomfleet-0.3.1/ -o dist/loomfleet-0.3.1-source.zip HEAD
 python tools/check_release.py dist > dist/SHA256SUMS
 (cd dist && shasum -a 256 -c SHA256SUMS)
 ```

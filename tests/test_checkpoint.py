@@ -100,6 +100,7 @@ def test_filtered_checkpoint_keeps_policy_and_discards_unused_invites(
     replica.restore(backup, key)
     m.open_db()
     assert not m.S["auto"] and not m.S["grants"] and not m.S["tickets"]
+    assert not m.S.get("invite_labels")
     assert m.S["cap"] == 1200 and m.conf()["admin"] != old
     assert not (root / "Project/skip.txt").exists()
     assert (root / "Project/.loomignore").read_text() == "skip.txt\n"

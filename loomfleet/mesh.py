@@ -116,35 +116,9 @@ def localname():
 
 
 def pair():
-    hosts = network.hosts(S["endpoint"])
-    ticket = secrets.token_urlsafe(32)
-    S["tickets"] = {k: v for k, v in S["tickets"].items() if v > now()}
-    S["tickets"][sha(ticket.encode())] = now() + 86400
-    invitation = dict(
-        ticket=ticket,
-        hosts=hosts,
-        port=PORT,
-        expires=now() + 86400,
-        format="loomfleet-invitation-v1",
-        cert=(ROOT / "hub.pem").read_text(),
-    )
-    if os.getenv("LOOM_SIGNAL"):
-        from cryptography.fernet import Fernet
+    from .invitations import issue
 
-        rtc_id = uid()
-        rtc_key = Fernet.generate_key().decode()
-        S.setdefault("rtc_keys", {})[rtc_id] = dict(
-            key=rtc_key, ticket=sha(ticket.encode())
-        )
-        invitation.update(
-            rtc_id=rtc_id,
-            rtc_key=rtc_key,
-            signal=os.environ["LOOM_SIGNAL"],
-            channel=ws.channel(),
-        )
-    event("Invitation created · expires in 24 h")
-    save()
-    return dump(invitation).encode()
+    return issue()
 
 
 # Explicit allowlist; never traverse symlinks or hidden paths.
@@ -765,6 +739,9 @@ def worker(a, key):
             engines=[],
             paused=False,
         )
+        reference = S.get("invite_labels", {}).pop(ticket, None)
+        if reference:
+            S["nodes"][id]["invitation"] = reference
         event("新设备已配对 · " + id)
     n = S["nodes"].get(id)
     check(
@@ -969,6 +946,23 @@ def admin(a):
         return catalog(S["project"])
     if op == "pair":
         return pair()
+    if op in ("pair_batch", "invitations", "expire_invite", "invalidate"):
+        from . import invitations
+
+        if op == "invitations":
+            return invitations.pending()
+        if op == "pair_batch":
+            count = a.get("count")
+            check(type(count) is int and count >= 2, "Choose at least two workers.")
+            return invitations.issue(count)
+        if op == "expire_invite":
+            return invitations.invalidate(a.get("reference"))
+        if "expected" in a and a["expected"] != invitations.pending():
+            return {"changed": True}
+        S["tickets"].clear()
+        invitations.prune()
+        event("所有未使用的邀请已失效")
+        return {"ok": True}
     if op == "start":
         return {"id": start(a)}
     if op == "settings":
@@ -994,9 +988,6 @@ def admin(a):
         event("设置已保存，适用于后续任务")
     elif op == "pause":
         S["paused"] = not S["paused"]
-    elif op == "invalidate":
-        S["tickets"].clear()
-        event("所有未使用的邀请已失效")
     elif op in ("disable", "revoke"):
         n = S["nodes"][a["id"]]
         if op == "revoke":
@@ -1115,4 +1106,4 @@ def call(a):
     conn.close()
     if resp.status != 200:
         raise ValueError(json.loads(b)["error"])
-    return b if a["op"] in ("pair", "export") else json.loads(b)
+    return b if a["op"] in ("pair", "pair_batch", "export") else json.loads(b)

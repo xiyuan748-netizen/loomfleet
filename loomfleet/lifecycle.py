@@ -132,18 +132,59 @@ def identity():
     return dict(role=role, version=m.__version__, running=running)
 
 
-def invite(path):
+def invite(path, count=1):
+    from .invitations import MAX_BATCH
+
+    m.check(type(count) is int and 1 <= count <= MAX_BATCH, "Choose 1–64 invitations.")
+    batch = count > 1
+    if batch:
+        m.check(
+            path.name.lower().endswith(".invites.zip"),
+            "Use a .invites.zip filename for multiple workers.",
+        )
+    else:
+        m.check(
+            not path.name.lower().endswith(".zip"),
+            "Use a JSON filename for one worker.",
+        )
     m.check(
         not path.exists(),
         "This file already exists. Choose a different invitation filename.",
     )
-    data = m.call({"op": "pair"})
+    root = Path(m.call(dict(op="preferences"))["project"]).resolve()
+    m.check(
+        not path.resolve().is_relative_to(root),
+        "Keep private invitations outside your project.",
+    )
     with path.open("xb") as f:
-        f.write(data)
+        try:
+            data = m.call(
+                dict(op="pair_batch", count=count) if batch else dict(op="pair")
+            )
+            f.write(data)
+            f.flush()
+        except BaseException:
+            f.close()
+            path.unlink(missing_ok=True)
+            raise
+    if batch:
+        import io
+        import zipfile
+
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            first = json.loads(archive.read(archive.namelist()[0]))
+        print(
+            f"{count} single-use invitations valid for 24 hours. Extract privately. Share one JSON file per worker. Never share the ZIP."
+        )
+        print("Hub code", m.network.hub_code(first["cert"]))
+        return
     print(
         "Single-use invitation valid for 24 hours. Share it privately with one trusted worker."
     )
-    print("Hub code", m.network.hub_code(json.loads(data)["cert"]))
+    item = json.loads(data)
+    print("Hub code", m.network.hub_code(item["cert"]))
+    if item.get("reference"):
+        print("Invitation reference", item["reference"])
 
 
 def read_invite(path):
@@ -154,6 +195,10 @@ def read_invite(path):
         m.check(path.is_file(), hint)
         with path.open("rb") as source:
             data = source.read(65536)
+    m.check(
+        not data.startswith(b"PK\x03\x04"),
+        "Extract the ZIP on the hub and select just one .invite.json file.",
+    )
     m.check(len(data) < 65536, hint)
     try:
         return json.loads(data.decode("utf-8-sig"))

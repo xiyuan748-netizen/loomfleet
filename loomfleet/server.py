@@ -25,6 +25,7 @@ READS = frozenset(
         "state",
         "health",
         "addresses",
+        "invitations",
         "columns",
         "board",
         "browse_history",
@@ -130,6 +131,7 @@ ASSETS = {
     "app.js": "text/javascript",
     "common.js": "text/javascript",
     "forms.js": "text/javascript",
+    "invitations.js": "text/javascript",
     "reports.js": "text/javascript",
 }
 
@@ -216,10 +218,12 @@ def application(local):
                         snapshots.release()
                 else:
                     body = await asyncio.to_thread(request, data, key, local)
-                if local and data["op"] == "export":
+                if local and data["op"] in ("export", "pair_batch"):
                     return web.Response(
                         body=body,
-                        content_type="application/octet-stream",
+                        content_type="application/zip"
+                        if data["op"] == "pair_batch"
+                        else "application/octet-stream",
                         headers={**HEADERS, "Content-Disposition": "attachment"},
                     )
                 return response(body)

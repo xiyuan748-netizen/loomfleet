@@ -1,8 +1,26 @@
-# Verification notes for 0.3.0
+# Verification notes
 
 These are observations from a single Apple silicon host, its virtual machines and isolated test profiles. Each test used synthetic projects. The release has no independent audit, native Windows desktop certification, real internet traversal test or multi-site availability guarantee.
 
-## Release checks
+## 0.3.1 release checks
+
+| Area | Observed result | Scope |
+| --- | --- | --- |
+| Source | All 108 tests passed on CPython 3.11.15, 3.12.13, 3.13.14 and 3.14.6 on Apple silicon, 3.12.13 under Rosetta, and 3.12 in an ARM64 Alpine Linux guest. | Separate runs. |
+| First pairing | A hub issued 64 unique invitations in one ZIP. Two workers from the 0.3.0 release joined with separate files from a new batch. A revoked file was rejected. | Temporary loopback profiles. The hub owns the ZIP. Each worker only needs one JSON. |
+| Finding workers | A local hub listed 65 entries after 64 synthetic enrollments, including duplicated names and a paused device. Search by invitation, name and capabilities survived refresh. | One local worker and 64 simulated identities. |
+| Browser | Both Mac engines passed the Chromium console script. Batch downloads and expiry passed in Chromium and WebKit at 320, 390 and 1300 pixels. No overflow or selected axe-core violations in 18 Chromium views of invitations and workers. | Automated checks cannot establish full accessibility conformance. |
+| Upgrade | An isolated 0.3.0 hub was reopened on 0.3.1. History, identities, project path, a limit of 500 and two unnumbered invitations survived. A worker joined with one, the other was expired. Upgrading the original worker kept its identity. | The older 0.2 offline import, backup verification, 192 MiB restore and local standby handoff were also repeated. |
+| Mac | Both slices of the downloadable app completed the three-worker demo. A separate QA launcher paired and reconnected after a hub restart on each architecture. | Intel via Rosetta. No Apple notarization. |
+| Recovery | Both source and Mac app completed 36 of 36 cycles with `--batch`. The packaged run had a median of 1.443 s and 95th percentile of 2.213 s. All three invitation references survived both forced restarts. | Tiny loopback inputs with polling and deliberate restart delays. One Intel worker under Rosetta. |
+| Linux and Windows | Four Linux downloads passed the three-worker checks. Both Windows downloads passed the CLI demo in Wine, using three ARM64 workers or one x64 worker. | ARM virtualization, x64 emulation. Windows desktop and startup behavior need native testing. |
+| Mixed workers | A Mac hub issued four invitations and expired one. Three guest workers joined with the rest. The local worker and those guests returned all 20 expected results across a hub restart. | Same [mixed workload](#mixed-worker-checks) as 0.3.0. A separate Linux guest also passed a table audit and two binary inventory checks. |
+| Parallel file checks | All workers returned correct snapshot and inventory results in three rounds with 32 workers and two with 64. | Loopback processes with a small file. Physical fleet capacity will vary. |
+| Daily limits | Eight simulated workers stopped at 500 assignments. Lifting the limit completed 320 reports and 320 reviews. An interrupted assignment counted once, its retry waited for quota and a late duplicate had no effect. | Simulated model responses. No paid requests. |
+| Day change | Thirty reports and reviews used all 60 steps. File work completed, report 31 waited and then completed after the test day changed. A restart preserved 2 steps used and 58 remaining. | Process-specific time zone fixture. The system clock was unchanged. |
+| Optional transport | Both the three-worker RTC check and the forced forwarding check completed. | Local signaling and forwarding only. No claim of universal NAT traversal. |
+
+## 0.3.0 release checks
 
 | Area | Observed result | Scope |
 | --- | --- | --- |
@@ -43,19 +61,22 @@ loomfleet demo --workers 64 --rounds 2 --burst
 
 ### Restart a test hub
 
-The [recovery check](../tools/check_recovery.py) was added to `main` after the 0.3.0 tag. It creates a private temporary project with three worker processes and loopback ports. It checks each input snapshot, table audit, binary digest, targeted decimal lookup or JSON parse. It stops on a mismatch and removes its temporary profiles on exit.
+The [recovery check](../tools/check_recovery.py) creates a private temporary project with three worker processes and loopback ports. It checks each input snapshot, table audit, binary digest, targeted decimal lookup or JSON parse. It stops on a mismatch and removes its temporary profiles on exit.
 
 ```sh
 python tools/check_recovery.py
+python tools/check_recovery.py --batch
 ```
 
 For a trusted, extracted Mac release on Apple silicon with Rosetta installed, run the same test from the checkout with the following options. Replace the path with the extracted app’s location.
 
 ```sh
-python tools/check_recovery.py --app /path/to/Loomfleet.app --rosetta
+python tools/check_recovery.py --app /path/to/Loomfleet.app --rosetta --batch
 ```
 
-The default run has 36 cycles. Each block of 36 forcibly restarts one worker before cycle 12 and the hub before cycle 24. Use `--cycles 120 --interval 60` to spread 120 tasks over about two hours. Each successful cycle prints a JSON line with elapsed seconds. The measurements include polling, validation and any restart delays.
+Use `--batch` with 0.3.1 or newer to issue four invitations together, expire one and verify the other three references after each task. Omit this option for the 0.3.0 app.
+
+The default run has 36 cycles. Each block of 36 forcibly restarts one worker before cycle 12 and the hub before cycle 24. Use `--cycles 120 --interval 60` to spread 120 tasks over about two hours. Each successful cycle prints a JSON line with elapsed seconds. The final line includes the median and 95th percentile. The measurements include polling, validation and any restart delays.
 
 ### Transport and browser checks
 

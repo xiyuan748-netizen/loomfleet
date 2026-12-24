@@ -259,6 +259,14 @@ on("quit", async () => {
 
 async function inspect(file) {
   if (!file) return;
+  if (file.name.toLowerCase().endsWith(".zip")) {
+    throw new Error(
+      t(
+        "Ask the hub owner to extract the ZIP privately and send you only your .invite.json file.",
+        "请让总控机主在本机解压 ZIP，只把分配给你的那一份 .invite.json 发给你。",
+      ),
+    );
+  }
   let invitation;
   try {
     if (file.size >= 65536) throw new Error();
@@ -283,6 +291,7 @@ async function inspect(file) {
     `<div class="stack">
      <p>${t("Compare this code with the hub over a separate trusted channel.", "请通过另一个可信渠道，和总控核对识别码。")}</p>
      <div class="path-label">${icon("verified")}<span>${t("Hub code", "总控识别码")} · <code class="hub-code">${h(info.code)}</code></span></div>
+     ${maybe(info.reference, `<div>${t("Invitation reference", "邀请编号")} · <code>${h(info.reference)}</code></div>`)}
      <div class="endpoints">${endpoints}</div>
      ${maybe(info.signal, `<div>${t("Signaling service", "信令服务")}<br><code>${h(info.signal)}</code></div>`)}
      ${maybe(info.expires, `<p>${t("Invitation expires", "邀请到期时间")} · ${timestamp(info.expires)}</p>`)}

@@ -2,11 +2,11 @@
 
 **Run a team of AI agents and file tools on computers you own.** Keep the main project on one machine. Let a second Mac review a draft, a Linux box check data, or a Windows workstation run a tool it already has.
 
-[简体中文](README.zh-CN.md) · [Download 0.3.0](https://github.com/xiyuan748-netizen/loomfleet/releases/tag/v0.3.0) · [Operator guide](docs/operations.md) · [Verified scenarios](docs/verification.md) · [MIT](LICENSE)
+[简体中文](README.zh-CN.md) · [Download 0.3.1](https://github.com/xiyuan748-netizen/loomfleet/releases/tag/v0.3.1) · [Operator guide](docs/operations.md) · [Verified scenarios](docs/verification.md) · [MIT](LICENSE)
 
 ![Three connected workers, five completed file checks and a shipment file waiting for approval](docs/console.png)
 
-*Real console with sample data. One Mac hosted three worker processes. Two ran a local model for drafting and review. The other checks used no model.*
+*The 0.3.0 console with sample data. One Mac hosted three worker processes. Two ran a local model for drafting and review. The other checks used no model.*
 
 ## Start on one computer
 
@@ -14,22 +14,24 @@ Download the archive for your OS and extract the whole folder. These builds incl
 
 | System | Download | Start |
 | --- | --- | --- |
-| macOS 13+ | [Apple silicon and Intel](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-macos-universal.zip) | Open **Loomfleet.app** |
-| Windows | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-windows-x64.zip) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-windows-arm64.zip) | Open **Start.cmd** |
-| Linux with glibc | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-linux-x64.tar.gz) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-linux-arm64.tar.gz) | Run `./Start.sh` |
-| Linux with musl | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-linux-x64-musl.tar.gz) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/loomfleet-0.3.0-linux-arm64-musl.tar.gz) | Run `./Start.sh` |
+| macOS 13+ | [Apple silicon and Intel](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.1/loomfleet-0.3.1-macos-universal.zip) | Open **Loomfleet.app** |
+| Windows | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.1/loomfleet-0.3.1-windows-x64.zip) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.1/loomfleet-0.3.1-windows-arm64.zip) | Open **Start.cmd** |
+| Linux with glibc | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.1/loomfleet-0.3.1-linux-x64.tar.gz) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.1/loomfleet-0.3.1-linux-arm64.tar.gz) | Run `./Start.sh` |
+| Linux with musl | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.1/loomfleet-0.3.1-linux-x64-musl.tar.gz) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.1/loomfleet-0.3.1-linux-arm64-musl.tar.gz) | Run `./Start.sh` |
 
-**Early access for trusted computers.** Check the [SHA-256 sums](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.0/SHA256SUMS). The Mac bundle is ad hoc signed and has no Apple notarization. Windows packages are unsigned and have been tested under Wine only. If your system blocks a build, use the [source option](#from-source) within your organization's policy. [Upgrading from 0.2?](docs/operations.md#upgrade-from-02)
+**Early access for trusted computers.** Check the [SHA-256 sums](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.3.1/SHA256SUMS). The Mac bundle is ad hoc signed and has no Apple notarization. Windows packages are unsigned and have been tested under Wine only. If your system blocks a build, use the [source option](#from-source) within your organization's policy. [Upgrading from 0.2?](docs/operations.md#upgrade-from-02)
 
 1. Choose the **local demo**. Three isolated workers verify the same file and send back reports. The temporary project is removed afterward.
 2. Start a **hub** on the computer with your project. Run the sample check on its dashboard to see missing values and inconsistent rows in four example orders.
 3. Open **Settings** and select a dedicated project folder. Leave automatic changes off while you try it.
 
-## Add a computer
+## Add two more computers
 
-1. On the hub, click **Invite**. Download one private invitation per worker. Each expires after 24 hours or first use.
-2. On the other machine, choose **Join**. Open the file, check the hub code through a separate trusted channel and confirm. Leave both apps running.
-3. Check **Workers** on the hub. Pick a file tool or enable a model on the computer that will run it. Reopen the launcher to resume a paired worker.
+1. On the hub, click **Invite**, choose **2** and download the ZIP. Extract it on the hub, outside your project. Send each owner **only their own numbered JSON** in private. Keep the ZIP on the hub.
+2. On each worker, choose **Join**. Open the JSON file, compare the hub code through a separate trusted channel and confirm. Keep the apps running.
+3. On the hub, open **Workers** and choose **Check connections**. Search by invitation number to tell computers with the same name apart.
+
+One worker gets a single JSON file. For larger teams, issue up to 64 files per batch. Each expires after 24 hours or first use. **Invite → Manage invitations** lets you expire one unused file if a handoff goes wrong. [Pairing and upgrades](docs/operations.md#pairing)
 
 The project computer hosts the queue and console. On a LAN, workers connect directly to it. Across networks you need a reachable address or your own signaling and forwarding setup. [Network options and limitations](docs/operations.md#networks)
 
@@ -58,7 +60,7 @@ On a fresh hub, compatible local Ollama workers can run without a daily limit. O
 With Git and Python 3.11+ in an active virtual environment, run the following. The initial dependency install needs internet access.
 
 ```sh
-git clone --branch v0.3.0 --depth 1 https://github.com/xiyuan748-netizen/loomfleet.git
+git clone --branch v0.3.1 --depth 1 https://github.com/xiyuan748-netizen/loomfleet.git
 cd loomfleet
 python -m pip install .
 loomfleet demo
