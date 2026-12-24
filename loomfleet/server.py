@@ -199,7 +199,7 @@ def maintain():
         for r in m.S["runs"].active():
             if r["status"] == "merging" and not r["error"]:
                 try:
-                    m.merge(r)
+                    m.merge(r, undo=r.get("direction") == "undo")
                 except Exception as error:
                     r["error"] = str(error)
         m.save()

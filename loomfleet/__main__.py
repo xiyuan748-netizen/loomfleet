@@ -52,6 +52,9 @@ def cli(argv=None):
         sub.add_parser(name)
     for name in ("inspect", "cancel", "again", "merge", "diff"):
         sub.add_parser(name).add_argument("id", help="Run identifier")
+    undo = sub.add_parser("undo", help="Restore the pre-delivery files if unchanged")
+    undo.add_argument("id")
+    undo.add_argument("--confirm", action="store_true", required=True)
     history = sub.add_parser("history")
     history.add_argument("--offset", type=int, default=0)
     history.add_argument("--limit", type=int, default=25)

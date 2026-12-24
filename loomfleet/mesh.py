@@ -56,12 +56,21 @@ def check(ok, msg):
 def atomic(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
-        f.write(data if isinstance(data, bytes) else data.encode())
-        f.flush()
-        os.fsync(f.fileno())
-    if path.exists():
-        os.chmod(f.name, path.stat().st_mode & 0o777)
-    os.replace(f.name, path)
+        temp = Path(f.name)
+        try:
+            f.write(data if isinstance(data, bytes) else data.encode())
+            f.flush()
+            os.fsync(f.fileno())
+        except BaseException:
+            f.close()
+            temp.unlink(missing_ok=True)
+            raise
+    try:
+        if path.exists():
+            os.chmod(temp, path.stat().st_mode & 0o777)
+        os.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
 
 
 def conf():
@@ -258,37 +267,17 @@ def deliver(r, edits):
                 base.get(p, "").splitlines(True), s.splitlines(True), "a/" + p, "b/" + p
             )
         )
-        atomic(folder(r) / "delivery" / p, s)
+        stage = folder(r) / "delivery"
+        stage.mkdir(exist_ok=True)
+        atomic(safe(stage, p), s)
     atomic(folder(r) / "changes.diff", "".join(dif))
     storefiles(r, "edits", edits)
 
 
-def merge(r):
-    check(r["status"] in ("ready", "merging"), "尚不能合并")
-    root = r["root"]
-    base = loadfiles(r, "base")
-    edits = loadfiles(r, "edits")
-    validate(edits)
-    for p in set(base) | set(edits):
-        f = safe(root, p)
-        cur = f.read_bytes() if f.exists() else None
-        if r["status"] == "merging" and p in edits and cur == edits[p].encode():
-            continue
-        check(
-            cur == (base[p].encode() if p in base else None),
-            "版本冲突，已保留交付 " + p,
-        )
-    r["status"] = "merging"
-    save()
-    for p, s in edits.items():
-        f = safe(root, p)
-        cur = f.read_bytes() if f.exists() else None
-        if cur == s.encode():
-            continue
-        check(cur == (base[p].encode() if p in base else None), "写入期间项目发生改变")
-        atomic(f, s)
-    r.update(status="done", error="", ended=now(), merged=now())
-    event("已合并 · " + r["goal"][:50])
+def merge(r, undo=False):
+    from .delivery import apply
+
+    apply(r, undo)
 
 
 def schedule(r, kind, task, target="", engine=None):
@@ -926,9 +915,15 @@ def admin(a):
                     retry(j, "设备已撤销")
         else:
             n["paused"] = not n.get("paused")
-    elif op in ("merge", "cancel", "diff", "again", "show"):
+    elif op in ("merge", "undo", "cancel", "diff", "again", "show"):
         r = S["runs"][a["id"]]
-        if op == "merge":
+        if op == "undo":
+            check(
+                a.get("confirm") is True,
+                "Confirm undo with --confirm after reviewing the diff.",
+            )
+            merge(r, undo=True)
+        elif op == "merge":
             check(
                 r["root"] == S["project"],
                 "Switch back to the original project before merging",
