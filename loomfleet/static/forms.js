@@ -1,0 +1,751 @@
+import {
+  $,
+  all,
+  activeNodes,
+  api,
+  bindForm,
+  boxIcon,
+  button,
+  bytes,
+  confirmDialog,
+  ctx,
+  dialog,
+  download,
+  field,
+  fmt,
+  goals,
+  h,
+  hint,
+  icon,
+  iconBtn,
+  maybe,
+  modes,
+  nodeName,
+  notify,
+  on,
+  option,
+  recipe,
+  recipeNames,
+  submit,
+  t,
+  timestamp,
+} from "./common.js";
+import { detail } from "./reports.js";
+
+const cancel = () => button(t("Cancel", "取消"), "close");
+const tag = (label) => `<span class="tag">${h(label)}</span>`;
+const check = (key, label, checked = false, attrs = "") =>
+  `<label class="check"><input type="checkbox" value="${h(key)}" ${checked ? "checked" : ""} ${attrs}>${h(label)}</label>`;
+const names = (key) => [
+  ...new Set(activeNodes().flatMap(([, n]) => n[key] || [])),
+];
+const enabledEngines = () => names("engines").filter((k) => k !== "builtin");
+const tools = () => [
+  ...new Set([...Object.keys(recipeNames), ...names("recipes")]),
+];
+const nodeOptions = () =>
+  activeNodes()
+    .map(([id, n]) =>
+      option(id, n.name + (n.online ? "" : " · " + t("Offline", "离线"))),
+    )
+    .join("");
+const folderNote = () =>
+  `<div class="path-label">${icon("folder", 17)}<span>${h(ctx.board.project)}</span></div>`;
+
+async function selectFiles(
+  before,
+  done,
+  { assets = false, match = null } = {},
+) {
+  const items = await api(assets ? "asset_catalog" : "catalog");
+  const selected = new Set(before.filter((name) => items.includes(name)));
+  dialog(
+    t("Choose files", "选择文件"),
+    `${folderNote()}
+ <div class="filters plain"><label class="search">${icon("search")}<input id="file-query" autofocus type="search" aria-label="${t("Filter files", "搜索文件")}" placeholder="${t("Search by filename or extension", "按文件名或后缀搜索")}"></label>${maybe(match, check("", t("Compatible only", "仅适用文件"), true, 'id="compatible"'))}</div>
+ <div class="between"> <span id="count" aria-live="polite"></span><div class="actions"><button type="button" class="quiet" id="select-shown">${t("Select shown", "全选当前列表")}</button><button type="button" class="quiet" id="clear-files">${t("Clear", "清空")}</button></div></div>
+ <div class="file-list" id="files"></div>
+ ${maybe(items.length === 2500, hint(t("Showing the first 2,500 entries. Choose a smaller project folder to find others.", "仅显示前 2,500 项。如未找到，请选择更小的项目目录。")))}
+ <p class="subtext">${t("Hidden items, protected formats and .loomignore matches stay excluded.", "已排除隐藏项、受保护格式及 .loomignore 指定的路径。")}</p>`,
+    cancel() +
+      `<button id="use-files" class="btn primary">${t("Use selection", "使用所选文件")}</button>`,
+    "overlay",
+  );
+  let visible = [];
+  function update() {
+    $("#count").textContent =
+      t("Selected ", "已选 ") +
+      fmt(selected.size) +
+      " / " +
+      fmt(visible.length) +
+      t(" shown", " 个可见文件");
+  }
+  function render() {
+    const query = $("#file-query").value.trim().toLowerCase();
+    visible = items.filter(
+      (f) =>
+        (!$("#compatible")?.checked || match.test(f)) &&
+        f.toLowerCase().includes(query),
+    );
+    $("#files").innerHTML =
+      visible.map((f) => check(f, f, selected.has(f))).join("") ||
+      `<p class="padded">${t("No matching files. Check the project folder and filters.", "没有匹配的文件，请检查项目目录和筛选条件。")}</p>`;
+    update();
+  }
+  $("#files").onchange = (e) => {
+    if (e.target.checked) selected.add(e.target.value);
+    else selected.delete(e.target.value);
+    update();
+  };
+  $("#file-query").oninput = render;
+  if ($("#compatible")) $("#compatible").onchange = render;
+  $("#clear-files").onclick = () => {
+    selected.clear();
+    render();
+  };
+  $("#select-shown").onclick = () => {
+    if (!assets && new Set([...visible, ...selected]).size > 50) {
+      notify(
+        t("Select up to 50 text files.", "最多选择 50 个文本文件。"),
+        true,
+      );
+      return;
+    }
+    visible.forEach((f) => selected.add(f));
+    render();
+  };
+  $("#use-files").onclick = () => {
+    if (!assets && selected.size > 50) {
+      notify(
+        t("Select up to 50 text files.", "最多选择 50 个文本文件。"),
+        true,
+      );
+      return;
+    }
+    $("#overlay").close();
+    done(Array.from(selected));
+  };
+  render();
+}
+export async function create(key = "") {
+  ctx.run = "";
+  const preset = Object.hasOwn(recipeNames, key) ? key : "table-audit";
+  const mode = key === "probe" ? "probe" : "recipe";
+  const b = ctx.board;
+  const engines = enabledEngines();
+  const form = `<form id="task-form" class="form">
+ ${folderNote()}
+ ${field(t("Task type", "任务类型"), "mode", `<select id="mode">${["recipe", "team", "report", "single", "probe"].map((k) => option(k, modes[k], mode === k)).join("")}</select>`)}
+ <div id="recipe-area">${field(
+   t("Tool", "执行工具"),
+   "preset",
+   `<select id="preset">${tools()
+     .map((k) => option(k, recipe(k), k === preset))
+     .join("")}</select>`,
+ )}</div>
+ <div id="guidance"></div>
+ ${field(t("Task name or instruction", "名称或任务要求"), "goal", `<textarea id="goal" rows="2" required maxlength="6000" placeholder="${t("Describe the outcome you want", "请说明目标和验收条件")}"></textarea>`)}
+ <section class="inputs"><div class="between"><h3>${t("Input files", "输入文件")}</h3>${button(t("Add files", "选择文件"), "pick-inputs", "plus", "small")}</div>
+ <div id="selected" class="selection"></div></section>
+ <details class="advanced"><summary>${t("Routing and verification", "派单范围与验收")}</summary>
+ <div class="form">
+ <div id="agent-area">${field(t("Agent", "执行 Agent"), "engine", `<select id="engine">${option("auto", t("Automatic", "自动分配"))}${engines.map((e) => option(e, e)).join("")}</select>`)}
+ <div id="verify-area">${field(
+   t("Check before delivery", "交付前检查"),
+   "verify",
+   `<select id="verify">${option("", t("No extra check", "不额外检查"))}${tools()
+     .map((k) => option(k, recipe(k)))
+     .join("")}</select>`,
+ )}</div></div>
+ ${field(t("First assignment", "首个接单设备"), "target", `<select id="target">${option("", t("Any available worker", "自动选择设备"))}${nodeOptions()}</select>`)}
+ <fieldset><legend>${t("Restrict every step to these workers", "将所有步骤限制在以下设备")}</legend>
+ <div id="worker-pool" class="choices">${activeNodes()
+   .map(([id, n]) => check(id, n.name))
+   .join("")}</div>
+ <small>${t("Leave empty to use any eligible worker.", "留空即允许所有匹配设备。")}</small></fieldset>
+ ${field(t("Maximum queue time per step", "每一步最长排队时间"), "timeout", `<select id="timeout">${[1, 6, 24, 72, 168].map((n) => option(n, n + t(" hours", " 小时"), n === 24)).join("")}</select>`)}
+ <div id="clone-area">${check("", t("Send a filtered copy of this entire project", "发送经过过滤的整个项目副本"), false, 'id="clone"')}</div>
+ </div></details>
+ ${maybe(b.paused, hint(t("Dispatch is paused. This task will wait.", "派单已暂停，此任务将进入队列。"), "warn"))}
+ </form>`;
+  dialog(
+    t("New task", "新建任务"),
+    form,
+    cancel() + submit(t("Run task", "提交任务"), "task-form", "run"),
+  );
+  let input = [];
+  let lastDefault = "";
+  function selection() {
+    const full = $("#clone").checked && $("#mode").value === "recipe";
+    $("#selected").innerHTML = full
+      ? hint(
+          t(
+            "The worker receives all permitted files, regardless of this selection.",
+            "执行设备会收到项目内全部允许文件，忽略当前勾选。",
+          ),
+          "warn",
+        )
+      : input.length
+        ? input
+            .slice(0, 6)
+            .map(
+              (f, i) =>
+                `<span>${h(f)}${iconBtn(t("Remove ", "移除 ") + f, "remove-file", "x", String(i))}</span>`,
+            )
+            .join("") +
+          maybe(input.length > 6, `<small>+${input.length - 6}</small>`)
+        : `<small>${t("No files selected", "尚未选择文件")}</small>`;
+    $("#task-form [data-do=pick-inputs]").disabled = full;
+  }
+  function update(reset) {
+    const mode = $("#mode").value;
+    const tool = $("#preset").value;
+    const isTool = mode === "recipe";
+    const isAI = !isTool && mode !== "probe";
+    $("#recipe-area").hidden = !isTool;
+    $("#clone-area").hidden = !isTool;
+    $("#agent-area").hidden = !isAI;
+    $("#verify-area").hidden = !(mode === "team" || mode === "single");
+    const next = isTool ? recipe(tool) : mode === "probe" ? modes.probe : "";
+    if (!$("#goal").value || $("#goal").value === lastDefault)
+      $("#goal").value = next;
+    lastDefault = next;
+    const guidance = isTool
+      ? recipeNames[tool]?.[1] ||
+        t(
+          "Uses the command configured by the worker owner.",
+          "使用执行设备机主配置的固定命令。",
+        )
+      : mode === "probe"
+        ? t(
+            "Every selected online worker will compare the same text snapshot. No model is used.",
+            "所选在线设备会核对同一份文本快照，不调用模型。",
+          )
+        : !engines.length
+          ? t(
+              "No agent is enabled yet. Enable one in Settings or on a worker. Your task can still be queued.",
+              "暂无可用 Agent。请在设置或执行设备上启用。你仍可提交并等待。",
+            )
+          : t(
+              "Selected text and project notes may be sent to enabled model providers. Model usage may cost money.",
+              "所选文本和项目备注可能发送给已启用的模型服务，并产生费用。",
+            );
+    $("#guidance").innerHTML = hint(guidance, isAI ? "warn" : "info");
+    if (reset) {
+      input = [];
+      $("#clone").checked = false;
+    }
+    selection();
+  }
+  on("pick-inputs", () =>
+    selectFiles(
+      input,
+      (files) => {
+        input = files;
+        selection();
+      },
+      {
+        assets: $("#mode").value === "recipe",
+        match:
+          $("#mode").value === "recipe"
+            ? recipeNames[$("#preset").value]?.[3]
+            : null,
+      },
+    ),
+  );
+  on("remove-file", (i) => {
+    input.splice(Number(i), 1);
+    selection();
+  });
+  $("#mode").onchange = () => update(true);
+  $("#preset").onchange = () => update(true);
+  $("#clone").onchange = selection;
+  update(false);
+  bindForm("#task-form", async () => {
+    const mode = $("#mode").value;
+    const tool = $("#preset").value;
+    const full = mode === "recipe" && $("#clone").checked;
+    const target = $("#target").value;
+    const workers = all("#worker-pool input:checked").map((c) => c.value);
+    const goal = $("#goal").value.trim();
+    if (!goal) throw new Error(t("Describe the task.", "请填写任务要求。"));
+    if (target && workers.length && !workers.includes(target))
+      throw new Error(
+        t(
+          "Include the first worker in your group.",
+          "首个接单设备必须包含在所选范围内。",
+        ),
+      );
+    if (
+      !full &&
+      mode === "recipe" &&
+      Object.hasOwn(recipeNames, tool) &&
+      !input.length
+    )
+      throw new Error(
+        t("Add at least one input file.", "请先选择至少一个输入文件。"),
+      );
+    if (
+      full &&
+      !(await confirmDialog(
+        t("Send a project copy?", "发送项目副本？"),
+        t(
+          "Check .loomignore and exclude private files before continuing. The selected worker can keep permitted data.",
+          "请先检查 .loomignore 并排除私人文件。执行设备可能保留全部允许的数据。",
+        ),
+        t("Send copy", "发送副本"),
+        true,
+      ))
+    )
+      return;
+    const payload = {
+      goal,
+      mode,
+      files: input,
+      target,
+      workers,
+      queue_timeout: Number($("#timeout").value) * 3600,
+    };
+    if (mode === "recipe") {
+      payload.recipe = tool;
+      payload.clone = full;
+    }
+    if (!["recipe", "probe"].includes(mode))
+      payload.engine = $("#engine").value;
+    if (["team", "single"].includes(mode) && $("#verify").value)
+      payload.verify = $("#verify").value;
+    const out = await api("start", payload);
+    await detail(out.id);
+    await ctx.refresh();
+  });
+}
+
+function workerCard([id, n]) {
+  const engines = (n.engines || []).filter((k) => k !== "builtin");
+  const status = n.paused
+    ? t("Paused", "已暂停")
+    : !n.online
+      ? t("Offline", "离线")
+      : n.busy
+        ? t("Busy", "忙碌")
+        : t("Available", "空闲");
+  return `<section class="card worker-card"><div class="between"><span class="live ${n.online && !n.paused ? "" : "off"}"><i></i>${status}</span>${maybe(id === ctx.board.local, tag(t("Hub", "总控")))}</div>
+ <div class="line">${boxIcon("devices", n.online ? "indigo" : "muted")}<div class="row-copy"><h2>${h(n.name)}</h2><small>${h([n.os === "Darwin" ? "macOS" : n.os, n.arch, n.cpu ? n.cpu + t(" cores", " 核") : ""].filter(Boolean).join(" · ") || "—")}</small></div></div>
+ <div class="tags">${engines.map(tag).join("") || tag(t("Local tools only", "仅本地工具"))}${tag((n.recipes?.length || 0) + t(" tools", " 个工具"))}</div>
+ <div class="between"><small>${h(timestamp(n.last, true))}</small>${button(t("Manage", "管理"), "worker", "settings", "small", id)}</div>
+ </section>`;
+}
+export function devices(title) {
+  const b = ctx.board;
+  return `${title(t("Workers", "设备"), t("Each trusted computer pulls its own assignments.", "每台已配对的电脑会主动领取适合自己的任务。"), button(t("Invite worker", "邀请设备"), "invite", "plus", "primary"))}
+ <div class="worker-grid">${activeNodes().map(workerCard).join("")}</div>
+ <section class="card padded between wrap"><div><h2>${t("Connections", "连接管理")}</h2>
+ <p>${fmt(b.invitation_count)} ${t("unused invitations", "份有效邀请")} · TLS ${b.port} · ${h(b.endpoint || t("Automatic address", "自动选择地址"))}</p></div>
+ <div class="actions wrap">${button(t("Check connections", "检查连接"), "create", "pulse", "", "probe")}${button(t("Expire invitations", "作废邀请"), "invalidate", "x", "", "", b.invitation_count ? "" : "disabled")}</div>
+ </section>
+ <section class="card padded between wrap"><div><h2>${t("Remote workspaces", "远程工作空间")}</h2><p>${t("Grant an MCP client access to specific files for a limited time.", "让 MCP 客户端在限定时间内读写指定文件，修改需经你确认。")}</p></div>
+ <div class="actions wrap">${button(t("View access", "查看授权"), "grants", "lock")}${button(t("New grant", "新建授权"), "grant", "plus")}</div></section>`;
+}
+on("worker", (id) => {
+  const n = ctx.board.nodes[id];
+  const local = id === ctx.board.local;
+  const pairs = [
+    [t("Worker ID", "设备编号"), id],
+    [
+      t("System", "操作系统"),
+      [n.os === "Darwin" ? "macOS" : n.os, n.arch].filter(Boolean).join(" · "),
+    ],
+    [t("Version", "版本"), n.version],
+    [t("Last contact", "最近连接"), timestamp(n.last)],
+    [
+      t("Agents", "Agent"),
+      (n.engines || []).filter((k) => k !== "builtin").join(", "),
+    ],
+    [t("Skills", "技能"), (n.skills || []).join(", ")],
+  ];
+  const body = `<dl class="properties">${pairs.map(([k, v]) => `<div><dt>${k}</dt><dd>${h(v || "—")}</dd></div>`).join("")}</dl>
+ <h3>${t("Available tools", "可用工具")}</h3><div class="tags">${(n.recipes || []).map((r) => tag(recipe(r))).join("")}</div>
+ ${!local ? hint(t("This worker controls its own model permissions.", "模型使用权限由执行设备的机主决定。")) : ""}`;
+  dialog(
+    n.name,
+    body,
+    (local
+      ? button(
+          t("Agent settings", "Agent 设置"),
+          "nav",
+          "settings",
+          "",
+          "settings",
+        )
+      : button(t("Revoke", "撤销设备"), "revoke", "x", "text-danger", id)) +
+      button(
+        n.paused ? t("Resume", "恢复接单") : t("Pause", "暂停接单"),
+        "disable",
+        n.paused ? "run" : "pause",
+        "",
+        id,
+      ) +
+      button(t("Grant access", "工作区授权"), "grant", "lock", "primary", id),
+  );
+});
+on("revoke", async (id) => {
+  if (
+    !(await confirmDialog(
+      t("Revoke this worker?", "撤销设备授权？"),
+      t(
+        "This identity will stop receiving tasks. Rejoining requires a fresh invitation and a new identity.",
+        "设备将停止接单，相关授权同时失效。重新加入需要新邀请和新身份。",
+      ),
+      t("Revoke access", "撤销授权"),
+      true,
+    ))
+  )
+    return;
+  await api("revoke", { id });
+  $("#sheet").close();
+  await ctx.refresh();
+});
+on("disable", async (id) => {
+  await api("disable", { id });
+  $("#sheet").close();
+  await ctx.refresh();
+});
+on("invite", () => {
+  const b = ctx.board;
+  const addr = b.endpoint || t("Automatic LAN address", "自动选择局域网地址");
+  const items = [
+    t(
+      "Download one single-use invitation per computer.",
+      "为每台电脑分别下载一份一次性邀请。",
+    ),
+    t(
+      "Transfer it privately. It expires after 24 hours.",
+      "通过私密渠道传给机主，邀请在 24 小时后失效。",
+    ),
+    t(
+      "Open Loomfleet on the other computer, choose Join and select this file. Keep the worker running.",
+      "在另一台电脑打开 Loomfleet，选择加入并打开邀请文件，保持工作端运行。",
+    ),
+  ];
+  const body = `<ol class="steps">${items.map((i) => `<li>${h(i)}</li>`).join("")}</ol>
+ <div class="path-label">${icon("link")}<span>${h(addr)} · TLS ${b.port}</span></div>
+ ${hint(t("The worker must be able to reach this hub. Do not publish invitations or add them to a project.", "工作端必须能访问这台总控。请勿公开邀请文件或将其放入项目。"), "warn")}`;
+  dialog(
+    t("Invite a worker", "邀请执行设备"),
+    body,
+    button(
+      t("Address settings", "地址设置"),
+      "nav",
+      "settings",
+      "",
+      "settings",
+    ) +
+      button(
+        t("Download invitation", "下载邀请文件"),
+        "download-invite",
+        "download",
+        "primary",
+      ),
+    "sheet",
+    "narrow",
+  );
+});
+on("download-invite", async () => {
+  const blob = await api("pair");
+  download("loomfleet-" + Date.now() + ".invite.json", blob);
+  notify(
+    t(
+      "Invitation created. Use it on one trusted computer.",
+      "邀请已生成，请只交给一台可信设备。",
+    ),
+  );
+  await ctx.refresh();
+});
+on("invalidate", async () => {
+  if (
+    !(await confirmDialog(
+      t("Expire all invitations?", "作废所有未使用的邀请？"),
+      t("Already paired workers stay connected.", "已经配对的设备会保持连接。"),
+      t("Expire", "确认作废"),
+      true,
+    ))
+  )
+    return;
+  await api("invalidate");
+  await ctx.refresh();
+});
+
+on("grants", async () => {
+  const grants = await api("grants");
+  const rows = grants
+    .map(
+      (
+        g,
+      ) => `<div class="grant"><div><b>${h(nodeName(g.node))}</b> · <code>${h(g.id)}</code>
+ <p>${g.files} ${t("read", "可读")} · ${g.write} ${t("propose edits", "可提议修改")} · ${g.resources} ${t("results", "份结果")}</p>
+ <small>${t("Expires ", "失效时间 ")}${timestamp(g.expires)}</small></div>${button(t("Revoke", "撤销"), "drop", "x", "small text-danger", g.id)}</div>`,
+    )
+    .join("");
+  dialog(
+    t("Active grants", "有效授权"),
+    rows || hint(t("There are no active grants.", "暂无有效授权。")),
+    button(t("New grant", "新建授权"), "grant", "plus", "primary"),
+  );
+});
+on("drop", async (grant) => {
+  if (
+    !(await confirmDialog(
+      t("Revoke this grant?", "撤销此授权？"),
+      t(
+        "This client will lose access to the selected files.",
+        "客户端将不能继续访问已选文件。",
+      ),
+      t("Revoke", "撤销"),
+      true,
+    ))
+  )
+    return;
+  await api("drop", { grant });
+  $("#sheet").close();
+  notify(t("Grant revoked.", "授权已撤销。"));
+});
+on("grant", (id) => {
+  let files = [];
+  const latest = ctx.board.recent.filter(
+    (r) =>
+      !r.other_project && !r.sample && ["ready", "done"].includes(r.status),
+  );
+  const body = `<form class="form" id="grant-form">
+ ${field(t("Worker", "授权设备"), "grantee", `<select id="grantee" required>${nodeOptions()}</select>`)}
+ ${field(t("Expires in", "有效期"), "duration", `<select id="duration">${[15, 60, 240, 1440].map((n) => option(n, n + t(" minutes", " 分钟"), n === 60)).join("")}</select>`)}
+ <div class="between"><h3>${t("Text files", "文本文件")}</h3>${button(t("Choose files", "选择文件"), "grant-pick", "plus", "small")}</div>
+ <div id="grant-files"></div>${check("", t("Allow proposed edits to selected files", "允许对所选文件提出修改建议"), false, 'id="grant-write"')}
+ ${maybe(latest.length, `<fieldset><legend>${t("Share recent results and diffs", "共享近期结果与差异")}</legend><div class="choices" id="grant-results">${latest.map((r) => check(r.id, goals(r))).join("")}</div></fieldset>`)}
+ ${hint(t("Proposed changes require owner review. Shared results can include file contents.", "修改提案需要总控确认。共享的结果和差异可能包含文件原文。"), "warn")}</form>`;
+  dialog(
+    t("New MCP grant", "新建 MCP 授权"),
+    body,
+    cancel() + submit(t("Create grant", "生成授权"), "grant-form", "lock"),
+  );
+  if (id) $("#grantee").value = id;
+  on("grant-pick", () =>
+    selectFiles(files, (selected) => {
+      files = selected;
+      $("#grant-files").innerHTML =
+        `<div class="tags">${files.map(tag).join("")}</div>`;
+    }),
+  );
+  bindForm("#grant-form", async () => {
+    const resources = all("#grant-results input:checked").map((el) => el.value);
+    if (!(files.length || resources.length))
+      throw new Error(t("Choose files or results.", "请选择文件或结果。"));
+    const result = await api("grant", {
+      node: $("#grantee").value,
+      files,
+      write: $("#grant-write").checked ? files : [],
+      resources,
+      ttl: Number($("#duration").value) * 60,
+    });
+    dialog(
+      t("Access granted", "授权已创建"),
+      `<p>${t("Use this command in the approved worker’s MCP client.", "在所选工作端的 MCP 客户端中配置以下命令。")}</p><pre class="raw">loomfleet mcp --grant ${h(result.grant)}</pre>`,
+      button(t("Done", "完成"), "close", "check", "primary"),
+      "sheet",
+      "narrow",
+    );
+  });
+});
+
+export async function preferences(title) {
+  const [prefs, agents] = await Promise.all([
+    api("preferences"),
+    api("agents"),
+  ]);
+  const b = ctx.board;
+  const agentOptions = [...new Set([...agents.detected, ...agents.allowed])];
+  const markup = `${title(t("Settings", "设置"), t("Control your project, routing and local permissions.", "管理项目、派单规则和本机权限。"), button(b.paused ? t("Resume queue", "恢复派单") : t("Pause queue", "暂停派单"), "pause", b.paused ? "run" : "pause"))}
+ <div class="split settings-grid"><div class="stack">
+ <form id="settings-form" class="card padded form">
+ <h2>${t("Workspace", "项目工作区")}</h2>
+ ${field(t("Project folder", "项目目录"), "project", `<div class="input-combo"><input id="project" required value="${h(prefs.project)}">${button(t("Browse", "浏览"), "browse", "folder", "small")}</div>`, t("Switching projects revokes all existing workspace grants.", "切换项目将撤销当前所有工作区授权。"))}
+ ${field(t("Shared project notes", "共享项目备注"), "memory", `<textarea id="memory" rows="3" maxlength="5000" placeholder="${t("Writing rules, terminology or acceptance criteria", "写作规范、专有名词或验收条件")}">${h(prefs.memory)}</textarea>`, t("Included with new model tasks. Keep private data out.", "内容会随新模型任务发出，请不要填写敏感信息。"))}
+ <div class="pair-fields">
+ ${field(t("Daily model call limit", "每日模型调用上限"), "cap", `<input id="cap" type="number" min="0" max="500" required value="${prefs.cap}">`, t("Includes retries. Set to 0 to block new model calls.", "包含重试。设为 0 停止新的模型调用。"))}
+ ${field(t("Worker address", "设备连接地址"), "endpoint", `<input id="endpoint" placeholder="${t("Auto-detect LAN", "自动选择局域网地址")}" value="${h(prefs.endpoint)}">`, t("IP or DNS name only. Applies to new invitations.", "只填写 IP 或域名，对新邀请生效。"))}
+ </div>
+ ${check("", t("Apply approved model changes automatically", "模型复核通过后自动写入项目"), prefs.auto, 'id="auto"')}
+ <p class="subtext">${t("Keep this off for manual review. MCP proposals always require owner approval.", "默认关闭，保留人工验收。MCP 提案始终需要总控确认。")}</p>
+ <div class="actions">${submit(t("Save workspace", "保存工作区"), "settings-form")}</div></form>
+ <form id="agent-form" class="card padded form">
+ <h2>${t("Agents on this computer", "本机 Agent")}</h2>
+ ${field(t("Display name", "显示名称"), "agent-name", `<input id="agent-name" maxlength="80" value="${h(agents.name || b.nodes[b.local].name)}">`)}
+ ${agentOptions.length ? `<fieldset><legend>${t("Allowed adapters", "允许调用的适配器")}</legend><div class="choices">${agentOptions.map((k) => check(k, k, agents.allowed.includes(k), 'name="allow"')).join("")}</div></fieldset>` : hint(t("No model CLI detected. The seven local tools still work.", "没有检测到模型命令行工具，仍可使用七项本地工具。"))}
+ ${maybe(agentOptions.includes("ollama"), field(t("Installed Ollama model", "已安装的 Ollama 模型"), "ollama", `<input id="ollama" value="${h(agents.model)}" placeholder="model:tag">`))}
+ ${hint(t("Enabling an adapter may send project data to its provider and use a paid account. Detection does not check login.", "启用后可能向服务提供商发送项目数据并消耗付费账户额度。检测工具不会检查登录状态。"), "warn")}
+ <div class="actions">${submit(t("Save permissions", "保存权限"), "agent-form")}</div></form>
+ </div>
+ <div class="stack">
+ <section class="card padded form"><h2>${t("System checks", "系统检查")}</h2>
+ <p>${t("Inspect the local database, disk and worker certificate. No data is uploaded.", "检查本地数据库、磁盘和设备证书。不会上传数据。")}</p>
+ ${button(t("Run diagnostics", "运行诊断"), "doctor", "pulse")}
+ ${button(t("Review storage", "查看存储占用"), "storage", "box")}
+ ${button(t("Try sample check", "运行示例质检"), "sample", "table")}</section>
+ <section class="card padded form"><h2>${t("Private access", "访问控制")}</h2><p>${t("Lock this tab and reopen it from the hub when needed. Workers continue running.", "锁定此标签页后，可从总控重新打开。已连接设备会继续工作。")}</p>${button(t("Lock console", "锁定控制台"), "signout", "lock")}</section>
+ <section class="card padded form"><h2>${t("Recent activity", "近期动态")}</h2>
+ <div class="events">${
+   b.events
+     .slice(0, 9)
+     .map(
+       (e) =>
+         `<div><time>${timestamp(e.t, true)}</time><span>${h(e.text)}</span></div>`,
+     )
+     .join("") || "—"
+ }</div></section>
+ </div></div>`;
+  function bind() {
+    bindForm("#settings-form", async () => {
+      const project = $("#project").value.trim();
+      const auto = $("#auto").checked;
+      if (
+        project !== prefs.project &&
+        !(await confirmDialog(
+          t("Switch project?", "切换项目？"),
+          t(
+            "This revokes current workspace grants. Existing tasks keep their original input snapshots.",
+            "此操作将撤销已有工作区授权，已提交任务仍使用原来的输入快照。",
+          ),
+          t("Switch", "切换"),
+          true,
+        ))
+      )
+        return;
+      if (
+        auto &&
+        (!prefs.auto || project !== prefs.project) &&
+        !(await confirmDialog(
+          t("Allow automatic writes?", "允许自动写入项目？"),
+          t(
+            "After model review and optional checks, new tasks can modify files in this project without another prompt.",
+            "新任务在模型复核及可选检查通过后，将直接修改项目文件，不再提示确认。",
+          ),
+          t("Allow writes", "允许写入"),
+          true,
+        ))
+      )
+        return;
+      await api("settings", {
+        project,
+        auto,
+        memory: $("#memory").value,
+        cap: Number($("#cap").value),
+        endpoint: $("#endpoint").value.trim(),
+      });
+      await ctx.refresh(true);
+      notify(t("Workspace saved.", "工作区已保存。"));
+    });
+    bindForm("#agent-form", async () => {
+      const allow = all('#agent-form input[name="allow"]:checked').map(
+        (el) => el.value,
+      );
+      if (
+        allow.some((k) => !agents.allowed.includes(k)) &&
+        !(await confirmDialog(
+          t("Enable model access?", "开启模型调用权限？"),
+          t(
+            "Tasks can send data to these adapters and use your account.",
+            "任务将可以调用所选适配器、发送数据并使用你的账号。",
+          ),
+          t("Enable", "开启"),
+        ))
+      )
+        return;
+      await api("set_agents", {
+        name: $("#agent-name").value.trim(),
+        allow,
+        model: $("#ollama")?.value.trim() || undefined,
+      });
+      await ctx.refresh(true);
+      notify(
+        t(
+          "Permissions saved. Workers refresh automatically.",
+          "已保存权限，设备会自动更新。",
+        ),
+      );
+    });
+  }
+  return { markup, bind };
+}
+on("browse", async () => {
+  const out = await api("browse");
+  if (out.path && $("#project")) $("#project").value = out.path;
+});
+on("doctor", async () => {
+  const report = await api("doctor");
+  const labels = {
+    storage: t("Free space", "可用磁盘"),
+    private_directory: t("Profile", "配置目录"),
+    model_cli: t("Agents", "模型工具"),
+    tools: t("Tools", "本地工具"),
+    interfaces: t("Network", "网络接口"),
+    worker_tls: t("Certificate", "证书"),
+    database: t("Database", "数据库"),
+    hub: t("Hub", "总控"),
+    identity: t("Worker identity", "设备身份"),
+    queue: t("Queue", "任务队列"),
+  };
+  const body = `<p>${h(report.os)} · ${h(report.arch)} · Python ${h(report.python)}</p>
+ <div class="diagnostics">${report.checks.map((item) => `<div>${boxIcon(item.status === "ok" ? "check" : item.status === "info" ? "info" : "alert", item.status === "ok" ? "green" : item.status === "info" ? "indigo" : "orange")}<div><b>${h(labels[item.check] || item.check)}</b><p>${h(item.detail)}</p></div></div>`).join("")}</div>`;
+  dialog(
+    t("Diagnostics", "诊断结果"),
+    body,
+    button(t("Export report", "导出报告"), "export-doctor", "download") +
+      button(t("Close", "关闭"), "close", "check", "primary"),
+  );
+  on("export-doctor", () =>
+    download(
+      "loomfleet-health.json",
+      new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }),
+    ),
+  );
+});
+on("storage", async () => {
+  const info = await api("storage");
+  const pairs = [
+    [t("Database", "数据库"), info.db_bytes],
+    [t("Task folders", "任务目录"), info.run_bytes],
+    [t("File blocks", "文件块"), info.block_bytes],
+    [t("Reclaimable", "可释放"), info.unused_bytes],
+    [t("Free space", "磁盘可用"), info.free_bytes],
+  ];
+  const body = `<dl class="properties">${pairs.map(([label, n]) => `<div><dt>${label}</dt><dd>${bytes(n)}</dd></div>`).join("")}</dl>
+ ${hint(info.active ? t("Wait until running tasks finish before cleaning the cache.", "请等执行中的任务结束后再清理。") : t("Only unreferenced blocks over seven days old are eligible. Project files and saved results are kept.", "只清理超过七天且没有引用的文件块。保留项目原文与已保存结果。"))}`;
+  dialog(
+    t("Storage usage", "存储占用"),
+    body,
+    button(t("Close", "关闭"), "close") +
+      button(
+        t("Clean unused blocks", "清理闲置文件块"),
+        "cleanup",
+        "",
+        "primary",
+        "",
+        info.active || !info.unused_count ? "disabled" : "",
+      ),
+    "sheet",
+    "narrow",
+  );
+});
+on("cleanup", async () => {
+  if (
+    !(await confirmDialog(
+      t("Clear old unreferenced blocks?", "清理旧的闲置文件块？"),
+      t("This operation cannot be undone.", "清理操作无法撤销。"),
+      t("Clear", "清理"),
+      true,
+    ))
+  )
+    return;
+  const info = await api("cleanup", { confirm: true });
+  $("#sheet").close();
+  notify(t("Reclaimed ", "已释放 ") + bytes(info.reclaimed_bytes));
+});

@@ -187,7 +187,22 @@ def test_control_boundaries(fleet):
     assert query(headers=auth, body=b'{"op":"health","num":NaN}')[0] == 400
     assert query(headers=auth)[0] == 200
     assert query("/v1", headers=auth)[0] == 404
-    assert query("/?zh", "GET", body=None)[0] == 200
+    status, markup = query("/?zh", "GET", body=None)
+    assert status == 200 and b"/app.js" in markup
+    for asset in (
+        "app.css",
+        "app.js",
+        "common.js",
+        "reports.js",
+        "forms.js",
+        "mark.svg",
+    ):
+        status, body = query("/" + asset, "GET", body=None)
+        assert status == 200 and body
+    assert b"onclick=" not in markup
+    from loomfleet.server import HEADERS
+
+    assert "unsafe-" not in HEADERS["Content-Security-Policy"]
     assert query("/settings.json", "GET", body=None)[0] == 404
     ctx = ssl.create_default_context(cafile=str(profile / "hub.pem"))
     import socket

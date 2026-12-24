@@ -44,7 +44,7 @@ HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
-    "Content-Security-Policy": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
 }
 
 
@@ -121,16 +121,26 @@ def decode(raw):
     return obj
 
 
+ASSETS = {
+    "index.html": "text/html",
+    "mark.svg": "image/svg+xml",
+    "app.css": "text/css",
+    "app.js": "text/javascript",
+    "common.js": "text/javascript",
+    "forms.js": "text/javascript",
+    "reports.js": "text/javascript",
+}
+
+
 def static_resource(req):
-    if req.raw_path not in ("/", "/?zh", "/?en"):
+    name = (
+        "index.html"
+        if req.raw_path in ("/", "/?en", "/?zh")
+        else req.raw_path.removeprefix("/")
+    )
+    if name not in ASSETS:
         return response({"error": "Not found"}, 404)
-    zh = req.raw_path == "/?zh" or (
-        req.raw_path == "/" and req.headers.get("Accept-Language", "").startswith("zh")
-    )
-    return response(
-        (m.HERE / ("panel.html" if zh else "panel-en.html")).read_bytes(),
-        kind="text/html",
-    )
+    return response((m.HERE / "static" / name).read_bytes(), kind=ASSETS[name])
 
 
 def application(local):

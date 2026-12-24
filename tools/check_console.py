@@ -1,0 +1,142 @@
+"""Run the optional real-browser acceptance check against an isolated profile."""
+
+import argparse
+import contextlib
+import http.client
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+from loomfleet.demo import ports
+
+
+@contextlib.contextmanager
+def test_hub(executable):
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
+        profile = root / "profile"
+        project = root / "Operations"
+        project.mkdir()
+        (profile / "local").mkdir(parents=True)
+        (profile / "local/tools.json").write_text('{"name":"Studio"}', encoding="utf-8")
+        (project / "orders.csv").write_text("id,units\n1,4\n2,\n3\n", encoding="utf-8")
+        (project / ".loomignore").write_text("excluded.csv\n")
+        (project / "excluded.csv").write_text("private\n")
+        port, ui = ports(2)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("LOOM_")}
+        env.update(
+            LOOM_HOME=str(profile),
+            LOOM_BIND="127.0.0.1",
+            LOOM_PORT=str(port),
+            LOOM_UI=str(ui),
+            PATH="",
+            HOME=str(root),
+        )
+        cmd = (
+            [str(executable.resolve())]
+            if executable
+            else [sys.executable, "-m", "loomfleet"]
+        )
+        child = subprocess.Popen(
+            [*cmd, "hub", "--headless", "--project", str(project)], env=env
+        )
+        try:
+            for _ in range(120):
+                try:
+                    token = json.loads((profile / "settings.json").read_bytes())[
+                        "admin"
+                    ]
+                    with contextlib.closing(
+                        http.client.HTTPConnection("127.0.0.1", ui, timeout=3)
+                    ) as conn:
+                        conn.request(
+                            "POST",
+                            "/control",
+                            b'{"op":"health"}',
+                            {"Authorization": "Bearer " + token},
+                        )
+                        if json.loads(conn.getresponse().read())["online"]:
+                            break
+                except (OSError, ValueError):
+                    pass
+                if child.poll() is not None:
+                    raise RuntimeError("Hub did not start")
+                time.sleep(0.2)
+            else:
+                raise TimeoutError("No local worker")
+            yield f"http://127.0.0.1:{ui}", token
+        finally:
+            if child.poll() is None:
+                child.terminate()
+                try:
+                    child.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait()
+
+
+def check():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--binary", type=Path, help="Optional packaged CLI executable")
+    parser.add_argument(
+        "--chromium", type=Path, help="Use an existing Chromium installation"
+    )
+    args = parser.parse_args()
+    with test_hub(args.binary) as (base, secret), sync_playwright() as pw:
+        desktop = pw.chromium.launch(executable_path=args.chromium)
+        try:
+            problems = []
+            for width, locale in ((1360, "en"), (390, "zh")):
+                page = desktop.new_page(
+                    viewport=dict(width=width, height=875), reduced_motion="reduce"
+                )
+                page.on("pageerror", lambda error: problems.append(str(error)))
+                page.set_default_timeout(15000)
+                page.goto(f"{base}/?{locale}#{secret}")
+                page.locator(".metrics").wait_for()
+                assert "#" not in page.url
+                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                if locale == "en":
+                    page.locator('[data-do="sample"]').click()
+                    page.locator(".report-table").wait_for()
+                    assert page.locator(".stats b").all_text_contents() == [
+                        "4",
+                        "2",
+                        "1",
+                    ]
+                    page.keyboard.press("Escape")
+                page.locator('[data-key="table-audit"]').click()
+                page.locator('[data-do="pick-inputs"]').click()
+                page.locator("#files").wait_for()
+                assert page.locator("#files").inner_text() == "orders.csv"
+                page.get_by_text("orders.csv", exact=True).click()
+                page.locator("#use-files").click()
+                page.locator('button[form="task-form"]').click()
+                page.locator(".report-table").wait_for()
+                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                with page.expect_download() as event:
+                    page.locator("[data-do=download-output]").click()
+                data = json.loads(event.value.path().read_bytes())
+                assert data["orders.csv"]["data"]["width_mismatch_lines_first_100"] == [
+                    4
+                ]
+                page.keyboard.press("Escape")
+                page.locator('#side [data-key="devices"]').click()
+                page.locator(".worker-card").wait_for()
+                page.locator('#side [data-key="settings"]').click()
+                page.locator("#settings-form").wait_for()
+                page.close()
+            assert not problems, "Browser logged a script error"
+            print("Console passed for English desktop and Chinese mobile layouts.")
+        finally:
+            desktop.close()
+
+
+if __name__ == "__main__":
+    check()

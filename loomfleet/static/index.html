@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Loomfleet</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" type="image/svg+xml" href="/mark.svg" />
+    <link rel="stylesheet" href="/app.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <div class="shell">
+      <aside id="side"></aside>
+      <div class="frame">
+        <header id="top"></header>
+        <div id="network" role="alert" hidden></div>
+        <main id="main" tabindex="-1" aria-busy="true">
+          <div class="loading">
+            <span class="spinner"></span><span>Loomfleet</span>
+          </div>
+        </main>
+      </div>
+    </div>
+    <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+    <dialog id="overlay" aria-labelledby="overlay-title"></dialog>
+    <dialog id="confirm" aria-labelledby="confirm-title"></dialog>
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  </body>
+</html>

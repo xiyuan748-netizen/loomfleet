@@ -16,7 +16,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install . pyinstaller
-      - run: pyinstaller -F --name loomfleet --collect-data loomfleet launcher.py
+      - run: pyinstaller -F --name loomfleet --add-data "loomfleet/static:loomfleet/static" launcher.py
       - run: ./dist/loomfleet demo
       - uses: actions/upload-artifact@v4
         with:
