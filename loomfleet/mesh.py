@@ -877,7 +877,11 @@ def admin(a):
 
         return lookup.columns(ws.member(S["project"], a["path"]))
     if op == "addresses":
-        return dict(hosts=network.hosts(S["endpoint"]), port=PORT)
+        return dict(
+            hosts=network.hosts(S["endpoint"]),
+            port=PORT,
+            code=network.hub_code((ROOT / "hub.pem").read_text()),
+        )
     if op in ("board", "browse_history", "sample", "grants", "preferences"):
         from . import console
 

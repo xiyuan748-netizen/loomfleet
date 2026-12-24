@@ -173,31 +173,31 @@ final class Controller: ObservableObject {
   }
 
   func previewInvite(_ url: URL) {
-    guard url.isFileURL, !running, phase == .idle,
+    guard url.isFileURL, !pending, !running, phase == .idle,
       ["new", "pending"].contains(role)
     else { return }
     let properties = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
     guard properties?.isRegularFile == true,
       (properties?.fileSize ?? Int.max) < 65536,
-      let contents = try? Data(contentsOf: url),
-      let invite = try? JSONDecoder().decode(Invitation.self, from: contents),
-      (1...8).contains(invite.hosts.count),
-      invite.hosts.allSatisfy({
-        !$0.isEmpty && $0.count < 256 && $0.utf8.allSatisfy { (33...126).contains($0) }
-      })
+      let contents = try? Data(contentsOf: url), contents.count < 65536
     else {
       problem = t(
         "Choose an original Loomfleet invitation JSON file.",
         "请选用总控生成的原始 JSON 邀请文件。")
       return
     }
-    if let expires = invite.expires, TimeInterval(expires) <= Date().timeIntervalSince1970 {
-      problem = t("Invitation expired. Ask the hub for a new one.", "邀请已过期，请从总控重新下载。")
-      return
+    pending = true
+    Engine.capture(["inspect-invite", "-"], input: contents) { result in
+      self.pending = false
+      guard result.ok, let invite = result.decode(Invitation.self) else {
+        self.problem = self.t(
+          "Invalid or expired invitation. Ask the hub for a new one.", "邀请文件无效或已过期，请从总控重新下载。")
+        return
+      }
+      self.inviteContents = contents
+      self.invitation = invite
+      self.sheet = .invitation
     }
-    inviteContents = contents
-    invitation = invite
-    sheet = .invitation
   }
 
   func join() {

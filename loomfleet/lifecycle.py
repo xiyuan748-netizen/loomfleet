@@ -143,9 +143,10 @@ def invite(path):
     print(
         "Single-use invitation valid for 24 hours. Share it privately with one trusted worker."
     )
+    print("Hub code", m.network.hub_code(json.loads(data)["cert"]))
 
 
-def join(path, once=False):
+def read_invite(path):
     hint = "Select a small Loomfleet invitation JSON file."
     if str(path) == "-":
         data = sys.stdin.buffer.read(65536)
@@ -155,11 +156,15 @@ def join(path, once=False):
             data = source.read(65536)
     m.check(len(data) < 65536, hint)
     try:
-        inv = json.loads(data.decode("utf-8-sig"))
+        return json.loads(data.decode("utf-8-sig"))
     except (ValueError, RecursionError):
         raise ValueError(
             "Could not read invitation. Use the original JSON file from the hub."
         ) from None
+
+
+def join(path, once=False):
+    inv = read_invite(path)
     with singleton(node.folder(), "worker"):
         node.init(inv)
         if once:

@@ -48,13 +48,21 @@ enum Engine {
     return process
   }
 
-  static func capture(_ arguments: [String], completed: @escaping (CommandResult) -> Void) {
+  static func capture(
+    _ arguments: [String], input: Data? = nil, completed: @escaping (CommandResult) -> Void
+  ) {
     DispatchQueue.global(qos: .userInitiated).async {
       let output = Pipe()
       let process = prepare(arguments, output: output)
       let result: CommandResult
       do {
+        let source = Pipe()
+        if input != nil { process.standardInput = source }
         try process.run()
+        if let input {
+          try? source.fileHandleForWriting.write(contentsOf: input)
+          try? source.fileHandleForWriting.close()
+        }
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         result = CommandResult(
@@ -127,6 +135,8 @@ struct Invitation: Decodable {
   let hosts: [String]
   let port: Int
   let expires: Int?
+  let code: String
+  let signal: String?
 }
 
 struct WorkerEvent: Decodable {

@@ -52,7 +52,33 @@ def run():
                 )
                 args = ["panel" if online else "hub"]
             elif picked == "2":
-                args = ["join", choose_invitation()]
+                path = Path(choose_invitation())
+                with path.open("rb") as source:
+                    content = source.read(65536)
+                if len(content) >= 65536:
+                    raise ValueError("Choose a small invitation JSON file.")
+                check = subprocess.run(
+                    cmd + ["inspect-invite", "-"],
+                    input=content,
+                    stdout=subprocess.PIPE,
+                    timeout=30,
+                )
+                if check.returncode:
+                    continue
+                info = json.loads(check.stdout)
+                print("Hub / 总控", " · ".join(info["hosts"]), "· TLS", info["port"])
+                print(
+                    "Compare this code with the hub / 请通过另一个可信渠道与总控核对识别码",
+                    info["code"],
+                )
+                if info["signal"]:
+                    print("Signaling / 信令", info["signal"])
+                if input("Trust and join? / 信任并加入？ [y/N] ").lower() not in (
+                    "y",
+                    "yes",
+                ):
+                    continue
+                args = ["join", "-"]
             elif picked == "3":
                 args = ["worker"]
             elif picked == "4":
@@ -90,7 +116,11 @@ def run():
                     "Keep this window open. Press Ctrl+C to stop. / 请保持此窗口打开，按 Ctrl+C 可停止。",
                     flush=True,
                 )
-            subprocess.run([*cmd, *args], check=False)
+            subprocess.run(
+                [*cmd, *args],
+                check=False,
+                input=content if args == ["join", "-"] else None,
+            )
         except (EOFError, KeyboardInterrupt):
             return 0
         except (OSError, ValueError, subprocess.SubprocessError) as error:

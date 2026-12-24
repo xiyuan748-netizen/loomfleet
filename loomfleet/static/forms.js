@@ -515,6 +515,7 @@ on("invite", async () => {
   ];
   const body = `<ol class="steps">${items.map((i) => `<li>${h(i)}</li>`).join("")}</ol>
  <div class="path-label">${icon("link")}<span>${h(addr)} · TLS ${b.port}</span></div>
+ ${candidates?.code ? `<div class="path-label">${icon("verified")}<span>${t("Compare hub code", "核对总控识别码")} · <code class="hub-code">${h(candidates.code)}</code></span></div>` : ""}
  ${hint(t("The worker must be able to reach this hub. Do not publish invitations or add them to a project.", "工作端必须能访问这台总控。请勿公开邀请文件或将其放入项目。"), "warn")}`;
   dialog(
     t("Invite a worker", "邀请执行设备"),

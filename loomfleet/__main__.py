@@ -120,6 +120,9 @@ def cli(argv=None):
     h.add_argument("--headless", action="store_true")
     h.add_argument("--no-worker", action="store_true")
     sub.add_parser("invite").add_argument("file", type=Path)
+    sub.add_parser(
+        "inspect-invite", help="Review hub details without contacting it"
+    ).add_argument("file", type=Path)
     j = sub.add_parser("join")
     j.add_argument(
         "file", type=Path, help="Invitation JSON file or - for standard input"
@@ -263,6 +266,8 @@ def cli(argv=None):
         lifecycle.panel()
     elif cmd == "invite":
         lifecycle.invite(args.file)
+    elif cmd == "inspect-invite":
+        print(m.dump(node.invitation_summary(lifecycle.read_invite(args.file))))
     elif cmd == "join":
         node.handle_shutdown()
         lifecycle.join(args.file, args.once)

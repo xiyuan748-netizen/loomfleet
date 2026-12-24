@@ -17,6 +17,17 @@ struct SheetWindow: View {
               "请只连接你信任的总控。总控可分配文件任务，并使用你在这台 Mac 上已启用的工具。")
           )
           .fixedSize(horizontal: false, vertical: true)
+          Text(
+            t(
+              "Compare this code with the hub over a separate trusted channel.",
+              "请通过另一个可信渠道，和总控核对识别码。")
+          )
+          .fixedSize(horizontal: false, vertical: true)
+          Text(invitation.code).font(.title2.monospaced().weight(.medium)).textSelection(.enabled)
+          if invitation.signal != nil {
+            Text(t("This build supports direct connections only.", "此版本仅支持直连。")).foregroundStyle(
+              .secondary)
+          }
           ScrollView {
             VStack(alignment: .leading, spacing: 8) {
               ForEach(invitation.hosts.indices, id: \.self) { i in

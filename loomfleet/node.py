@@ -67,22 +67,45 @@ def validate_invite(inv):
         and inv["cert"].count("-----BEGIN CERTIFICATE-----") == 1,
         "Expected one Loomfleet hub certificate.",
     )
-    tls(inv["cert"])
+    try:
+        tls(inv["cert"])
+        network.hub_code(inv["cert"])
+    except (ssl.SSLError, ValueError, TypeError):
+        raise ValueError("Invalid Loomfleet hub certificate.") from None
     if "signal" in inv:
         from urllib.parse import urlparse
 
+        m.check(
+            isinstance(inv["signal"], str) and inv["signal"].isascii(),
+            "Invalid signaling address.",
+        )
         url = urlparse(inv["signal"])
         m.check(
             url.scheme in ("ws", "wss")
             and url.hostname
-            and not url.username
-            and not url.password,
+            and url.username is None
+            and url.password is None
+            and not url.query
+            and not url.fragment
+            and url.port != 0,
             "Use an owner-controlled WebSocket endpoint.",
         )
+        network.validate_host(url.hostname)
         m.check(
             all(isinstance(inv.get(k), str) for k in ("channel", "rtc_id", "rtc_key")),
             "Missing relay settings",
         )
+
+
+def invitation_summary(inv):
+    validate_invite(inv)
+    return dict(
+        hosts=inv["hosts"],
+        port=inv["port"],
+        expires=inv.get("expires"),
+        signal=inv.get("signal"),
+        code=network.hub_code(inv["cert"]),
+    )
 
 
 def init(inv):

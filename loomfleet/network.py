@@ -34,6 +34,16 @@ PRIVATE = tuple(
 )
 
 
+def hub_code(certificate):
+    """An abbreviated SHA-256 certificate fingerprint for out-of-band comparison."""
+    import hashlib
+    import ssl
+
+    der = ssl.PEM_cert_to_DER_cert(certificate.strip())
+    digest = hashlib.sha256(der).hexdigest().upper()
+    return "-".join(digest[i : i + 4] for i in range(0, 16, 4))
+
+
 def interfaces():
     """Read local interface metadata only. Never probe other computers."""
     try:

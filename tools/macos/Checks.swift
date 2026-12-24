@@ -42,7 +42,8 @@
         precondition(controller.role == "new")
         let ticket = URL(fileURLWithPath: args[0]).appendingPathComponent("private.json")
         controller.previewInvite(ticket)
-        precondition(controller.sheet == .invitation)
+        wait { controller.sheet == .invitation }
+        precondition(controller.invitation?.code.count == 19)
         // Confirm the reviewed bytes even if the temporary file changes.
         try! Data("{}".utf8).write(to: ticket)
         controller.join()

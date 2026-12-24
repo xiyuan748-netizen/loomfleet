@@ -125,8 +125,12 @@ def test_invite_only_once(fleet, tmp_path):
     cli, boot, profile, ui, port = fleet
     boot("--no-worker")
     invite = tmp_path / "one.invite.json"
-    cli("invite", invite)
+    issued = cli("invite", invite)
     content = invite.read_bytes()
+    details = json.loads(cli("inspect-invite", invite))
+    assert details["code"] in issued and len(details["code"]) == 19
+    assert not ({"ticket", "cert", "rtc_key", "channel"} & details.keys())
+    assert len(json.loads(cli("status"))["nodes"]) == 1
     assert "exists" in cli("invite", invite, code=2)
     assert invite.read_bytes() == content
     worker = tmp_path / "worker"

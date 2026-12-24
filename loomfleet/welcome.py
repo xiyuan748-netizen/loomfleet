@@ -153,7 +153,7 @@ class Launcher:
             inv = data.get("invitation")
             try:
                 m.check(len(m.dump(inv).encode()) < 65536, "Invalid size.")
-                node.validate_invite(inv)
+                summary = node.invitation_summary(inv)
             except (OSError, TypeError, ValueError, KeyError, AttributeError):
                 raise ValueError(
                     "Invalid or expired invitation. Request a fresh file from the hub."
@@ -167,14 +167,7 @@ class Launcher:
                 )
             ref = secrets.token_urlsafe(18)
             self.preview = ref, inv
-            return {
-                "ref": ref,
-                "hosts": inv["hosts"],
-                "port": inv["port"],
-                "expires": inv.get("expires"),
-                "signal": inv.get("signal"),
-                "fingerprint": m.sha(inv["cert"].encode()),
-            }
+            return dict(ref=ref, **summary)
         elif op == "join":
             m.check(role in ("new", "pending"), "Already configured.")
             m.check(

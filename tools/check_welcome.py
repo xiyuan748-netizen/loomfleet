@@ -108,6 +108,7 @@ def exercise(browser, root, snapshot=lambda *_: None):
         assert not (root / "hub/.launcher.json").exists()
         main.locator('#side [data-key="devices"]').click()
         click(main, "invite")
+        code = main.locator(".hub-code").inner_text()
         with main.expect_download() as artifact:
             click(main, "download-invite")
         invite = artifact.value.path().read_bytes()
@@ -126,6 +127,7 @@ def exercise(browser, root, snapshot=lambda *_: None):
                 {"name": "test.json", "mimeType": "application/json", "buffer": invite}
             )
             page.locator('[data-do="join"]').wait_for()
+            assert page.locator(".hub-code").inner_text() == code
             assert not (root / "worker/local/node.json").exists()
             assert json.loads(invite)["ticket"] not in page.content()
             snapshot(page, "trust-zh")
