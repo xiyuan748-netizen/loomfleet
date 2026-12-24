@@ -9,7 +9,13 @@ import ifaddr
 
 
 def validate_host(host):
-    if not isinstance(host, str) or not host or len(host) > 253:
+    if (
+        not isinstance(host, str)
+        or not host
+        or len(host) > 253
+        or not host.isascii()
+        or any(c.isspace() for c in host)
+    ):
         raise ValueError("Expected a DNS name or IP address without port")
     try:
         return str(ipaddress.ip_address(host))

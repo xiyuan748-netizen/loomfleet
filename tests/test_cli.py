@@ -136,6 +136,14 @@ def test_invite_only_once(fleet, tmp_path):
     )
     assert cli("join", invite, "--once", home=tmp_path / "two", code=2)
     assert len(json.loads(cli("status"))["nodes"]) == 2
+    second = tmp_path / "two"
+    assert json.loads(cli("identity", home=second))["role"] == "pending"
+    fresh = tmp_path / "retry.invite.json"
+    cli("invite", fresh)
+    cli("join", fresh, "--once", home=second)
+    assert json.loads(cli("identity", home=second))["role"] == "worker"
+    assert "paired" in cli("join", fresh, "--once", home=second, code=2)
+    assert json.loads(cli("identity"))["role"] == "hub"
 
 
 def test_invalid_invite_no_identity(fleet, tmp_path):

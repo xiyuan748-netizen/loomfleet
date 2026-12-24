@@ -5,6 +5,8 @@ import http.client
 import json
 import os
 import platform
+import random
+import re
 import secrets
 import shutil
 import socket
@@ -40,11 +42,13 @@ def validate_invite(inv):
         "Unsupported invitation version",
     )
     m.check(
-        inv.get("expires", m.now() + 1) > m.now(),
+        type(inv.get("expires", m.now() + 1)) is int
+        and inv.get("expires", m.now() + 1) > m.now(),
         "Invitation expired. Request a fresh invitation.",
     )
     m.check(
-        isinstance(inv["ticket"], str) and 32 <= len(inv["ticket"]) <= 128,
+        isinstance(inv["ticket"], str)
+        and re.fullmatch(r"[A-Za-z0-9_-]{32,128}", inv["ticket"]),
         "Invalid invitation",
     )
     m.check(
@@ -54,6 +58,11 @@ def validate_invite(inv):
     for host in inv["hosts"]:
         network.validate_host(host)
     m.check(type(inv["port"]) is int and 1 <= inv["port"] <= 65535, "Invalid hub port")
+    m.check(
+        isinstance(inv["cert"], str)
+        and inv["cert"].count("-----BEGIN CERTIFICATE-----") == 1,
+        "Expected one Loomfleet hub certificate.",
+    )
     tls(inv["cert"])
     if "signal" in inv:
         from urllib.parse import urlparse
@@ -74,10 +83,25 @@ def validate_invite(inv):
 
 def init(inv):
     validate_invite(inv)
-    m.check(
-        not (folder() / "node.json").exists(),
-        "Use a fresh LOOM_NODE directory for each identity",
-    )
+    if (folder() / "node.json").exists():
+        current = settings()
+        m.check(
+            "ticket" in current,
+            "This worker is paired. Run loomfleet worker, or choose a different --home for a new identity.",
+        )
+        if current["ticket"] == inv["ticket"]:
+            m.check(
+                current["cert"] == inv["cert"],
+                "Invitation certificate changed. Ask for a fresh invitation.",
+            )
+            current.update(hosts=inv["hosts"], port=inv["port"])
+            m.atomic(folder() / "node.json", m.dump(current))
+            return
+        # Only an unfinished enrollment can be superseded by a different ticket.
+        m.check(
+            not (folder() / "pending.json").exists(),
+            "Finish returning the previous result first.",
+        )
     c = {k: inv[k] for k in ("ticket", "hosts", "port", "cert")}
     if "signal" in inv:
         c.update(
@@ -357,16 +381,28 @@ def loop():
 
 
 def run_loop(c):
+    consecutive = 0
     while True:
         try:
-            if not tick(c):
+            worked = tick(c)
+            if consecutive:
+                print("Worker reconnected.", file=sys.stderr, flush=True)
+                consecutive = 0
+            if not worked:
                 time.sleep(2)
         except Exception as e:
-            print(
-                "Reconnecting:",
-                type(e).__name__,
-                str(e)[:140],
-                file=sys.stderr,
-                flush=True,
-            )
-            time.sleep(8)
+            if "ticket" in c and isinstance(e, ValueError):
+                raise ValueError(
+                    "Pairing declined. Request a new invitation and join again."
+                ) from e
+            consecutive += 1
+            delay = min(60, 2 ** min(consecutive, 6)) + random.random()
+            if consecutive <= 3 or consecutive % 10 == 0:
+                print(
+                    "Worker reconnecting.",
+                    type(e).__name__,
+                    str(e)[:140],
+                    file=sys.stderr,
+                    flush=True,
+                )
+            time.sleep(delay)

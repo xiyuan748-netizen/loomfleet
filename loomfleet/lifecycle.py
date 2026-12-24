@@ -96,6 +96,21 @@ def hub(args):
         m.serve(on_ready=ready, on_bound=prepared)
 
 
+def identity():
+    paired = (node.folder() / "node.json").is_file()
+    ticket = paired and "ticket" in node.settings()
+    role = (
+        "hub"
+        if m.CFG.is_file()
+        else "pending"
+        if ticket
+        else "worker"
+        if paired
+        else "new"
+    )
+    return dict(role=role, version=m.__version__)
+
+
 def invite(path):
     m.check(
         not path.exists(),

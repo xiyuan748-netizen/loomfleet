@@ -44,6 +44,7 @@ def cli(argv=None):
         "health",
         "sample",
         "doctor",
+        "identity",
         "worker",
         "signal",
         "stop-service",
@@ -177,6 +178,9 @@ def cli(argv=None):
     from . import lifecycle, node
     from . import mesh as m
 
+    if cmd == "identity":
+        print(m.dump(lifecycle.identity()))
+        return 0
     if cmd in ("preview", "export"):
         data = m.call(dict(op=cmd, id=args.id, path=args.path))
         if cmd == "preview":
