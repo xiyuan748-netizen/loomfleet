@@ -222,10 +222,16 @@ def cli(argv=None):
     )
     a.add_argument("--clone", action="store_true")
     a.add_argument("--wait", action="store_true")
-    for cmd in ("backup", "restore", "standby"):
+    for cmd in ("backup", "backup-check", "restore", "standby"):
         a = sub.add_parser(cmd)
         a.add_argument("archive", type=Path)
         a.add_argument("--key", type=Path, required=True)
+        if cmd == "backup":
+            a.add_argument(
+                "--replace",
+                action="store_true",
+                help="Replace a previous checkpoint at this path",
+            )
     args = parser.parse_args(argv)
     if args.home:
         os.environ["LOOM_HOME"] = str(args.home.expanduser().resolve())
@@ -327,10 +333,10 @@ def cli(argv=None):
         from .rtc import signal_server
 
         signal_server()
-    elif cmd in ("backup", "restore", "standby"):
+    elif cmd in ("backup", "backup-check", "restore", "standby"):
         from .replica import operate
 
-        operate(args)
+        print(m.dump(operate(args)))
     elif cmd in ("autostart", "stop-service"):
         from .service import configure
 

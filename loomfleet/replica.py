@@ -1,130 +1,404 @@
-"""Opt-in warm standby. Requires a single shared filesystem with reliable exclusive locking."""
+"""Checkpoints and opt-in standby on storage with reliable exclusive locks."""
 
-import io
+import contextlib
+import hashlib
 import json
+import os
+import re
+import secrets
+import shutil
 import sqlite3
+import ssl
+import stat
 import tempfile
 import threading
-import time
-import zipfile
 from pathlib import Path
 
 import portalocker
-from cryptography.fernet import Fernet
 
+from . import checkpoint, filepolicy, lifecycle, storage
 from . import mesh as m
 from . import workspace as ws
 
-MAX = 128 * m.LIMIT
+IDENTITY = ("hub.pem", "hub.key", "settings.json", "local/node.json")
+REQUIRED = {"mesh.db", *IDENTITY}
+RUN_FILE = re.compile(
+    r"runs/[0-9a-f]{16}/(?:base\.json|changes\.diff|edits\.json|manifest\.json|output\.json|(?:result-[0-9a-f]{16}|delivery|check-[0-9a-f]{16})/(.+))$"
+)
+BLOCK = re.compile(r"blocks/([0-9a-f]{2})/(\1[0-9a-f]{62})$")
 
 
-def snapshot(path, key):
-    m.check(key.resolve() != path.resolve(), "archive cannot be its own key")
-    if not (m.ROOT / "mesh.db").is_file():
-        raise ValueError("No hub database to back up")
-    if not key.exists():
-        key.parent.mkdir(parents=True, exist_ok=True)
-        with key.open("xb") as f:
-            f.write(Fernet.generate_key())
-    cipher = Fernet(key.read_bytes())
+def permitted(name):
+    if name in REQUIRED or name in {"channel", "Project/.loomignore"}:
+        return True
+    if name.startswith("Project/"):
+        return filepolicy.portable(name[8:])
+    result = RUN_FILE.fullmatch(name)
+    if result:
+        return result[1] is None or filepolicy.portable(result[1])
+    return bool(BLOCK.fullmatch(name))
+
+
+def stamp(path):
+    info = path.lstat()
+    m.check(
+        stat.S_ISREG(info.st_mode)
+        and not filepolicy.linked(path)
+        and path.resolve() == path,
+        "Checkpoint sources must be regular files.",
+    )
+    return info.st_size, info.st_ino, info.st_mtime_ns, info.st_ctime_ns
+
+
+def locations(path, key, root):
+    m.check(
+        path.resolve() != key.resolve(), "Use separate paths for the archive and key."
+    )
+    for item in (path, key):
+        m.check(
+            not filepolicy.linked(item)
+            and not item.resolve().is_relative_to(root)
+            and not item.resolve().is_relative_to(m.ROOT),
+            "Keep the backup and key outside the project and Loomfleet profile.",
+        )
+
+
+def inventory(root, db):
+    files = {}
+    names = set()
+    total = 0
+
+    def add(item, name):
+        nonlocal total
+        marker = filepolicy.normalize(name)
+        m.check(
+            marker not in names and permitted(name),
+            "Invalid or colliding checkpoint entry.",
+        )
+        info = stamp(item)
+        total += info[0]
+        m.check(
+            total <= checkpoint.MAX and len(files) < checkpoint.MAX_ITEMS,
+            "Checkpoint exceeds 16 GiB or 100,000 entries.",
+        )
+        names.add(marker)
+        files[name] = (item, info)
+
+    add(db, "mesh.db")
+    for name in IDENTITY:
+        add(m.ROOT / name, name)
+    if (m.ROOT / "channel").exists():
+        add(m.ROOT / "channel", "channel")
+    files_root = m.ROOT / "runs"
+    m.check(not filepolicy.linked(files_root), "Linked run directory.")
+    referenced = set()
+    if files_root.exists():
+
+        def failed(err):
+            raise err
+
+        for directory, folders, items in os.walk(files_root, onerror=failed):
+            parent = Path(directory)
+            folders[:] = [f for f in folders if not f.startswith(".")]
+            m.check(
+                not any(filepolicy.linked(parent / f) for f in folders),
+                "Linked run subdirectory.",
+            )
+            for item in items:
+                source = parent / item
+                name = source.relative_to(m.ROOT).as_posix()
+                # Only include Loomfleet-owned records and declared output layouts.
+                if not permitted(name):
+                    continue
+                add(source, name)
+                if parent.parent == files_root and item in (
+                    "manifest.json",
+                    "output.json",
+                ):
+                    m.check(
+                        files[name][1][0] <= 12 * m.LIMIT, "Oversized file manifest."
+                    )
+                    manifest = json.loads(source.read_bytes())
+                    ws.validate_manifest(manifest)
+                    referenced.update(d for values in manifest.values() for d in values)
+                    m.check(
+                        len(referenced) <= checkpoint.MAX_ITEMS,
+                        "Too many referenced blocks.",
+                    )
+    for digest in sorted(referenced):
+        block = ws.block(digest)
+        add(block, block.relative_to(m.ROOT).as_posix())
+    filepolicy.rules(root)
+    if (root / ".loomignore").exists():
+        add(root / ".loomignore", "Project/.loomignore")
+    for rel in ws.project_files(root):
+        add(root / rel, "Project/" + rel)
+    return files
+
+
+def write_file(archive, name, path, expected):
+    m.check(stamp(path) == expected, "Source changed while preparing the checkpoint.")
+    digest = hashlib.sha256() if name.startswith("blocks/") else None
+    size = 0
+    with path.open("rb") as src, archive.open(name, "w", force_zip64=True) as dest:
+        while chunk := src.read(m.LIMIT):
+            size += len(chunk)
+            m.check(size <= expected[0], "Checkpoint source changed.")
+            if digest:
+                digest.update(chunk)
+            dest.write(chunk)
+    m.check(
+        size == expected[0] and stamp(path) == expected, "Checkpoint source changed."
+    )
+    if digest:
+        m.check(digest.hexdigest() == path.name, "A referenced file block is damaged.")
+
+
+def snapshot(path, key, *, replace=False):
+    m.check(
+        (m.ROOT / "mesh.db").is_file() and m.CFG.is_file(),
+        "No initialized hub to back up.",
+    )
+    path = Path(path).expanduser().absolute()
+    key = Path(key).expanduser().absolute()
     with tempfile.TemporaryDirectory() as tmp:
-        dest = sqlite3.connect(Path(tmp) / "db")
-        src = sqlite3.connect(m.ROOT / "mesh.db")
-        try:
+        db = Path(tmp).resolve() / "mesh.db"
+        with (
+            contextlib.closing(sqlite3.connect(db)) as dest,
+            contextlib.closing(
+                sqlite3.connect(
+                    (m.ROOT / "mesh.db").as_uri() + "?mode=ro", uri=True, timeout=15
+                )
+            ) as src,
+        ):
             src.backup(dest)
-            state = json.loads(
-                dest.execute("select data from mesh where id=1").fetchone()[0]
-            )
-        finally:
-            src.close()
-            dest.close()
-        buf = io.BytesIO()
-        total = 0
-        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-
-            def put(f, name):
-                nonlocal total
-                m.check(f.is_file() and not f.is_symlink(), "invalid snapshot source")
-                total += f.stat().st_size
-                m.check(total <= MAX, "warm snapshot exceeds 128 MiB")
-                z.write(f, name)
-
-            put(Path(tmp) / "db", "mesh.db")
-            for f in [
-                "hub.pem",
-                "hub.key",
-                "settings.json",
-                "local/node.json",
-                "channel",
-            ]:
-                if (m.ROOT / f).exists():
-                    put(m.ROOT / f, f)
-            for name in ("runs", "blocks"):
-                for f in (m.ROOT / name).rglob("*"):
-                    if f.is_file():
-                        put(f, f.relative_to(m.ROOT).as_posix())
-            root = Path(state["project"])
+            state = storage.meta(dest)
+            root = filepolicy.project_root(state["project"])
+            locations(path, key, root)
+        files = inventory(root, db)
+        with checkpoint.writer(path, key, replace=replace) as archive:
+            for name, (source, expected) in files.items():
+                write_file(archive, name, source, expected)
             m.check(
-                not key.resolve().is_relative_to(root)
-                and not path.resolve().is_relative_to(root),
-                "keep backups outside project",
+                inventory(root, db) == files,
+                "Files changed. Retry the checkpoint during a quiet period.",
             )
-            for p in ws.project_files(root):
-                put(ws.member(root, p), "Project/" + p)
-        m.atomic(path, cipher.encrypt(buf.getvalue()))
+        return dict(
+            entries=len(files),
+            bytes=sum(info[0] for _, info in files.values()),
+            format=2,
+        )
 
 
-def restore(path, key):
-    m.check(not m.CFG.exists(), "restore only into a fresh LOOM_HOME")
-    data = Fernet(key.read_bytes()).decrypt(path.read_bytes())
-    with zipfile.ZipFile(io.BytesIO(data)) as z:
-        for f in z.namelist():
-            target = m.ROOT / f
-            m.check(
-                target.resolve().is_relative_to(m.ROOT) and not target.exists(),
-                "unsafe archive destination",
-            )
-        z.extractall(m.ROOT)
-    m.open_db()
-    old = m.S["project"]
-    m.S.update(project=str(m.ROOT / "Project"), auto=False, grants={})
-    (m.ROOT / "Project").mkdir(exist_ok=True)
-    for r in m.S["runs"].values():
-        if r["root"] != old:
-            r["root"] = str(m.ROOT / "detached")
-            if r["status"] in ("working", "merging", "ready"):
-                m.stop(r, "different project")
-        else:
-            r.update(root=m.S["project"], auto=False)
-            if r["status"] == "merging":
-                r["status"] = "ready"
-    for j in m.S["jobs"].active():
-        if j["status"] == "busy":
-            m.retry(j, "restored checkpoint")
-    m.save()
-    m.DB.close()
+def extract(archive, folder):
+    entries = archive.infolist()
+    m.check(0 < len(entries) <= checkpoint.MAX_ITEMS, "Invalid checkpoint entry count.")
+    total = sum(item.file_size for item in entries)
+    m.check(
+        total <= checkpoint.MAX and total < shutil.disk_usage(folder).free,
+        "Not enough space or checkpoint exceeds 16 GiB.",
+    )
+    seen = set()
+    for item in entries:
+        name = item.filename
+        unique = filepolicy.normalize(name)
+        m.check(
+            permitted(name)
+            and unique not in seen
+            and item.orig_filename == name
+            and not item.is_dir()
+            and not stat.S_ISLNK(item.external_attr >> 16),
+            "Invalid checkpoint entry.",
+        )
+        seen.add(unique)
+    m.check(REQUIRED.issubset(archive.namelist()), "Missing hub identity or database.")
+    for item in entries:
+        name = item.filename
+        target = folder / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        digest = hashlib.sha256() if name.startswith("blocks/") else None
+        length = 0
+        with archive.open(item) as src, target.open("xb") as out:
+            while chunk := src.read(m.LIMIT):
+                length += len(chunk)
+                m.check(length <= item.file_size, "Invalid checkpoint file length.")
+                if digest:
+                    digest.update(chunk)
+                out.write(chunk)
+        m.check(length == item.file_size, "Incomplete checkpoint entry.")
+        if digest:
+            m.check(digest.hexdigest() == target.name, "Damaged block in checkpoint.")
+    for name in ("manifest.json", "output.json"):
+        for item in (folder / "runs").glob("*/" + name):
+            m.check(item.stat().st_size <= 12 * m.LIMIT, "Oversized file manifest.")
+            manifest = json.loads(item.read_bytes())
+            ws.validate_manifest(manifest)
+            for values in manifest.values():
+                m.check(
+                    all(f"blocks/{d[:2]}/{d}" in seen for d in values),
+                    "Incomplete checkpoint manifest.",
+                )
+    return dict(entries=len(entries), bytes=total)
+
+
+def prepare(folder, destination):
+    """Validate offline, keep paired identities, and remove stale authorizations."""
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(folder / "hub.pem", folder / "hub.key")
+    operator = json.loads((folder / "settings.json").read_bytes())
+    local = json.loads((folder / "local/node.json").read_bytes())
+    m.check(
+        local["cert"] == (folder / "hub.pem").read_text()
+        and operator["local"] == local["id"],
+        "Mismatched hub identity.",
+    )
+    operator["admin"] = secrets.token_urlsafe(32)
+    m.atomic(folder / "settings.json", m.dump(operator))
+    db, state = storage.open_store(folder / "mesh.db", m.default_state())
+    try:
+        m.check(
+            db.execute("PRAGMA quick_check(1)").fetchone() == ("ok",),
+            "Invalid checkpoint database.",
+        )
+        m.check(
+            state["nodes"][local["id"]]["hash"] == m.sha(local["secret"].encode()),
+            "Invalid local worker in checkpoint.",
+        )
+        old = state["project"]
+        state.update(
+            project=str(destination / "Project"), auto=False, grants={}, tickets={}
+        )
+        state["rtc_keys"] = {
+            k: v
+            for k, v in state.get("rtc_keys", {}).items()
+            if v.get("node") in state["nodes"]
+            and not state["nodes"][v["node"]].get("revoked")
+        }
+        for record in state["nodes"].values():
+            record["last"] = 0
+        (folder / "Project").mkdir(exist_ok=True)
+        filepolicy.rules(folder / "Project")
+        for index, run in enumerate(state["runs"].values()):
+            run["auto"] = False
+            if run["root"] != old:
+                run["root"] = str(destination / "detached")
+                if run["status"] in ("working", "merging", "ready"):
+                    run.update(
+                        status="failed",
+                        error="Different project in checkpoint.",
+                        ended=m.now(),
+                    )
+                    for job in state["jobs"].children(run["id"]):
+                        if job["status"] in ("queue", "busy", "waiting"):
+                            job.update(
+                                status="cancelled", ended=m.now(), lease="", until=0
+                            )
+                            job.pop("uploaded", None)
+            else:
+                run["root"] = state["project"]
+                if run["status"] == "merging":
+                    run["status"] = (
+                        "done" if run.get("direction") == "undo" else "ready"
+                    )
+                    run.pop("direction", None)
+                    run["error"] = (
+                        "Check project files before resuming this interrupted delivery."
+                    )
+            if (index + 1) % 256 == 0:
+                storage.commit(db, state)
+        for job in state["jobs"].active():
+            if job["status"] == "busy":
+                job.update(
+                    status="queue",
+                    error="Restored checkpoint.",
+                    lease="",
+                    until=0,
+                    queued=m.now(),
+                    attempt=max(0, job["attempt"] - 1),
+                )
+                job.pop("uploaded", None)
+        storage.commit(db, state)
+        return dict(runs=len(state["runs"]), workers=len(state["nodes"]))
+    finally:
+        db.close()
+
+
+def restore(path, key, *, verify=False):
+    if not verify:
+        m.check(
+            not any(p.name != ".hub.lock" for p in m.ROOT.iterdir()),
+            "Restore requires a fresh, empty Loomfleet profile.",
+        )
+    with tempfile.TemporaryDirectory(dir=None if verify else m.ROOT) as tmp:
+        folder = Path(tmp).resolve()
+        try:
+            with checkpoint.reader(path, key) as (archive, version):
+                report = extract(archive, folder)
+            report.update(format=version, **prepare(folder, m.ROOT))
+        except (
+            KeyError,
+            TypeError,
+            AttributeError,
+            sqlite3.Error,
+            ssl.SSLError,
+            RecursionError,
+        ) as error:
+            raise ValueError("Checkpoint metadata could not be validated.") from error
+        if not verify:
+            published = []
+            try:
+                # settings.json is the ready marker. Publish it last.
+                for source in sorted(
+                    folder.iterdir(), key=lambda p: p.name == "settings.json"
+                ):
+                    dest = m.ROOT / source.name
+                    m.check(
+                        not dest.exists() and not filepolicy.linked(dest),
+                        "Destination is no longer empty.",
+                    )
+                    source.rename(dest)
+                    published.append(dest)
+            except BaseException:
+                for item in reversed(published):
+                    item.rename(folder / item.name)
+                raise
+        return report
 
 
 def operate(a):
+    path = a.archive.expanduser()
+    key = a.key.expanduser()
     if a.cmd == "backup":
-        return snapshot(a.archive, a.key)
-    if a.cmd == "restore":
-        return restore(a.archive, a.key)
-    lock = portalocker.Lock(str(a.archive) + ".lock", mode="a", timeout=31536000)
-    with lock:
-        if a.archive.exists():
-            restore(a.archive, a.key)
-        else:
-            m.check(m.CFG.exists(), "start the existing hub first")
+        return snapshot(path, key, replace=a.replace)
+    if a.cmd == "backup-check":
+        return restore(path, key, verify=True)
+    with lifecycle.singleton(m.ROOT, "hub"):
+        if a.cmd == "restore":
+            return restore(path, key)
+        with portalocker.Lock(str(path) + ".lock", mode="a", timeout=31536000):
+            if path.exists():
+                restore(path, key)
+            else:
+                m.check(
+                    m.CFG.exists(), "Initialize the first standby hub before starting."
+                )
+                snapshot(path, key)
+            print("Checkpoint ready. Holding the shared storage lock.", flush=True)
+            stop = threading.Event()
 
-        def replicate():
-            while True:
-                try:
-                    with m.LOCK:
-                        snapshot(a.archive, a.key)
-                except Exception as e:
-                    print("Checkpoint failed:", e, flush=True)
-                time.sleep(30)
+            def replicate():
+                while not stop.wait(30):
+                    try:
+                        snapshot(path, key, replace=True)
+                    except Exception as e:
+                        print("Checkpoint failed:", e, flush=True)
 
-        threading.Thread(target=replicate, daemon=True).start()
-        m.serve()
+            thread = threading.Thread(target=replicate, daemon=True)
+            thread.start()
+            try:
+                m.serve()
+            finally:
+                stop.set()
+                thread.join()
+            snapshot(path, key, replace=True)
+    return {"stopped": True}
