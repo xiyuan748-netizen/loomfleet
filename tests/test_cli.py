@@ -208,6 +208,19 @@ def test_control_boundaries(fleet):
     assert query(headers=auth, body=b'{"op":"health","num":NaN}')[0] == 400
     assert query(headers=auth)[0] == 200
     assert query("/v1", headers=auth)[0] == 404
+    assert query(headers=dict(auth, Origin=f"http://127.0.0.1:{ui}"))[0] == 401
+    link = json.loads(query(headers=auth, body=b'{"op":"browser"}')[1])["link"]
+    assert token != link
+    one_time = {"Authorization": "Bearer " + link}
+    assert query(headers=one_time)[0] == 401
+    access = json.loads(query("/session", headers=one_time)[1])["access"]
+    assert access != link and access != token
+    assert query("/session", headers=one_time)[0] == 401
+    window = {"Authorization": "Bearer " + access}
+    assert query(headers=window)[0] == 200
+    assert query(headers=window, body=b'{"op":"browser"}')[0] == 403
+    assert query(headers=window, body=b'{"op":"lock"}')[0] == 200
+    assert query(headers=window)[0] == 401
     status, markup = query("/?zh", "GET", body=None)
     assert status == 200 and b"/app.js" in markup
     for asset in (

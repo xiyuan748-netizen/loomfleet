@@ -357,6 +357,7 @@ on("theme", () => {
   top();
 });
 on("signout", () => {
+  api("lock").catch(() => {});
   sessionStorage.removeItem("hub-access");
   generation++;
   clearTimeout(timer);

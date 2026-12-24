@@ -1,5 +1,6 @@
 """Process ownership, consistent startup and local identity handling."""
 
+import asyncio
 import contextlib
 import json
 import os
@@ -30,15 +31,24 @@ def singleton(directory, role):
         lock.release()
 
 
+def panel_url():
+    return f"http://127.0.0.1:{m.UI}/#" + m.call({"op": "browser"})["link"]
+
+
 def panel():
-    m.call({"op": "health"})
-    if not webbrowser.open(f"http://127.0.0.1:{m.UI}/#" + m.conf()["admin"]):
+    if not webbrowser.open(panel_url()):
         raise ValueError(
             "Unable to open the system browser. Run loomfleet panel in your desktop session."
         )
 
 
 def hub(args):
+    asyncio.run(serve_hub(args))
+
+
+async def serve_hub(args, on_ready=None):
+    from . import server
+
     with singleton(m.ROOT, "hub"):
         if args.project:
             project = Path(args.project).expanduser().resolve()
@@ -78,6 +88,8 @@ def hub(args):
             m.save()
 
         def ready():
+            if on_ready:
+                on_ready()
             if not args.no_worker:
                 threading.Thread(
                     target=node.loop, daemon=True, name="local-worker"
@@ -94,7 +106,7 @@ def hub(args):
                     target=open_panel, daemon=True, name="open-console"
                 ).start()
 
-        m.serve(on_ready=ready, on_bound=prepared)
+        await server.run(on_ready=ready, on_bound=prepared)
 
 
 def identity():

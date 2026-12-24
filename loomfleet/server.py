@@ -6,7 +6,6 @@ request slots. Disk-heavy work never runs on the HTTP event loop.
 
 import asyncio
 import contextlib
-import hmac
 import json
 import os
 import signal
@@ -16,6 +15,7 @@ import threading
 
 from aiohttp import web
 
+from . import browser
 from . import mesh as m
 from . import workspace as ws
 
@@ -145,32 +145,44 @@ def static_resource(req):
     return response((m.HERE / "static" / name).read_bytes(), kind=ASSETS[name])
 
 
+def authenticate(req, key, sessions):
+    if not key:
+        return response({"error": "Authorization required"}, 401)
+    if req.raw_path == "/session":
+        session = sessions.exchange(key)
+        if session:
+            return response({"access": session})
+        return response({"error": "Open Loomfleet again to get a fresh link."}, 401)
+    if req.raw_path != "/control":
+        return response({"error": "Not found"}, 404)
+    if not sessions.valid(key) and not (
+        "Origin" not in req.headers and sessions.operator(key)
+    ):
+        return response({"error": "Authorization required"}, 401)
+
+
 def application(local):
     app = web.Application(client_max_size=MAX_BODY)
     slots = asyncio.Semaphore(12 if local else 64)
     snapshots = asyncio.Semaphore(2)
     host = f"127.0.0.1:{m.UI}"
     path = "/control" if local else "/v1"
-    admin = m.conf()["admin"] if local else None
+    sessions = browser.Sessions(m.conf()["admin"]) if local else None
 
     async def handle(req):
         if local:
-            if req.headers.getall("Host", []) != [host] or req.headers.getall(
-                "Origin", []
-            ) not in ([], ["http://" + host]):
+            if not browser.local_origin(req, host):
                 return response({"error": "Invalid console origin"}, 403)
             if req.method == "GET":
                 return static_resource(req)
-        if req.method != "POST" or req.raw_path != path:
+        if req.method != "POST" or (not local and req.raw_path != path):
             return response({"error": "Not found"}, 404)
-        auth = req.headers.get("Authorization", "")
-        key = auth[7:]
-        if (
-            not auth.startswith("Bearer ")
-            or not key.isascii()
-            or not 1 <= len(key) <= 142
-            or (local and not hmac.compare_digest(key, admin))
-        ):
+        key = browser.bearer(req)
+        if local:
+            result = authenticate(req, key, sessions)
+            if result is not None:
+                return result
+        elif not key:
             return response({"error": "Authorization required"}, 401)
         if req.headers.get("Content-Encoding", "identity") != "identity":
             return response({"error": "Unsupported body encoding"}, 415)
@@ -183,6 +195,13 @@ def application(local):
                 async with asyncio.timeout(15):
                     raw = await req.read()
                 data = decode(raw)
+                if local and data["op"] == "browser":
+                    if not sessions.operator(key):
+                        return response({"error": "Use the local launcher."}, 403)
+                    return response({"link": sessions.link()})
+                if local and data["op"] == "lock":
+                    sessions.revoke(key)
+                    return response({"ok": True})
                 if local and data["op"] == "start" and data.get("mode") == "recipe":
                     # Backpressure on bundle creation stays off the shared worker thread pool.
                     async with asyncio.timeout(45):

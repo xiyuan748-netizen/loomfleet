@@ -70,7 +70,20 @@ def test_hub(executable):
                 time.sleep(0.2)
             else:
                 raise TimeoutError("No local worker")
-            yield f"http://127.0.0.1:{ui}", token
+
+            def launch():
+                with contextlib.closing(
+                    http.client.HTTPConnection("127.0.0.1", ui, timeout=5)
+                ) as conn:
+                    conn.request(
+                        "POST",
+                        "/control",
+                        b'{"op":"browser"}',
+                        {"Authorization": "Bearer " + token},
+                    )
+                    return json.loads(conn.getresponse().read())["link"]
+
+            yield f"http://127.0.0.1:{ui}", launch
         finally:
             if child.poll() is None:
                 child.terminate()
@@ -88,7 +101,7 @@ def check():
         "--chromium", type=Path, help="Use an existing Chromium installation"
     )
     args = parser.parse_args()
-    with test_hub(args.binary) as (base, secret), sync_playwright() as pw:
+    with test_hub(args.binary) as (base, launch), sync_playwright() as pw:
         desktop = pw.chromium.launch(executable_path=args.chromium)
         try:
             problems = []
@@ -98,7 +111,7 @@ def check():
                 )
                 page.on("pageerror", lambda error: problems.append(str(error)))
                 page.set_default_timeout(15000)
-                page.goto(f"{base}/?{locale}#{secret}")
+                page.goto(f"{base}/?{locale}#{launch()}")
                 page.locator(".metrics").wait_for()
                 assert "#" not in page.url
                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")

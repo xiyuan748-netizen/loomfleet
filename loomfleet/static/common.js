@@ -13,10 +13,24 @@ export const lang = zh ? "zh-CN" : "en";
 document.documentElement.lang = lang;
 $(".skip").textContent = t("Skip to content", "跳到主要内容");
 const token = location.hash.substring(1);
-if (/^[A-Za-z0-9_-]{32,100}$/.test(token))
-  sessionStorage.setItem("hub-access", token);
 if (location.hash)
   history.replaceState(null, "", location.pathname + location.search);
+if (/^[A-Za-z0-9_-]{32,100}$/.test(token)) {
+  sessionStorage.removeItem("hub-access");
+  try {
+    const res = await fetch("/session", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token },
+      credentials: "omit",
+      redirect: "error",
+      cache: "no-store",
+      signal: AbortSignal.timeout(10000),
+    });
+    if (res.ok) sessionStorage.setItem("hub-access", (await res.json()).access);
+  } catch {
+    // Without a new session the launcher will show the locked view.
+  }
+}
 export const ctx = {
   board: null,
   page: "home",
@@ -325,6 +339,7 @@ export async function api(op, params = {}) {
       Authorization: "Bearer " + sessionStorage.getItem("hub-access"),
     },
     cache: "no-store",
+    redirect: "error",
     credentials: "omit",
     body: JSON.stringify({ ...params, op }),
     signal: AbortSignal.timeout(100000),
