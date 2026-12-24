@@ -1,6 +1,8 @@
 """Outbound workers. Only a machine's local operator defines executable recipes."""
 
+import atexit
 import base64
+import contextlib
 import http.client
 import json
 import os
@@ -9,6 +11,7 @@ import random
 import re
 import secrets
 import shutil
+import signal
 import socket
 import ssl
 import subprocess
@@ -16,6 +19,7 @@ import sys
 import tempfile
 import threading
 import time
+from functools import partial
 from pathlib import Path
 
 from . import __version__, agents, network, recipes
@@ -190,6 +194,28 @@ def enroll(c):
         m.atomic(folder() / "node.json", m.dump(c))
 
 
+def handle_shutdown():
+    """Let a standalone worker unwind the in-flight tool and its scratch space."""
+    if os.name == "posix" and threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGTERM, signal.default_int_handler)
+
+
+def notify(state):
+    if os.environ.get("LOOM_EVENTS") == "1":
+        print(m.dump(dict(worker=state)), flush=True)
+
+
+def stop_tool(child):
+    if child.poll() is None:
+        with contextlib.suppress(ProcessLookupError):
+            if os.name == "posix":
+                # Only the process group created for this tool invocation.
+                os.killpg(child.pid, signal.SIGKILL)
+            else:
+                child.kill()
+        child.wait()
+
+
 def run_process(argv, cwd, stdin, stop, timeout=720):
     m.check(
         isinstance(argv, list) and argv and all(isinstance(v, str) for v in argv),
@@ -198,9 +224,18 @@ def run_process(argv, cwd, stdin, stop, timeout=720):
     with tempfile.TemporaryFile() as src, tempfile.TemporaryFile() as output:
         src.write(stdin.encode())
         src.seek(0)
-        with subprocess.Popen(
-            argv, cwd=cwd, stdin=src, stdout=output, stderr=subprocess.DEVNULL
-        ) as p:
+        p = subprocess.Popen(
+            argv,
+            cwd=cwd,
+            stdin=src,
+            stdout=output,
+            stderr=subprocess.DEVNULL,
+            start_new_session=os.name == "posix",
+        )
+        # A hub runs its local worker on a daemon thread. Clean up the launched
+        # tool even when the main server exits before that thread can unwind.
+        cleanup = atexit.register(partial(stop_tool, p))
+        try:
             deadline = time.monotonic() + timeout
             while p.poll() is None:
                 if (
@@ -208,14 +243,17 @@ def run_process(argv, cwd, stdin, stop, timeout=720):
                     or time.monotonic() > deadline
                     or output.tell() > 16 * m.LIMIT
                 ):
-                    p.kill()
                     raise ValueError("job stopped, timed out or exceeded log limit")
+            m.check(output.tell() <= 16 * m.LIMIT, "Tool exceeded log limit.")
             m.check(
                 p.returncode == 0,
                 "local tool failed with exit code " + str(p.returncode),
             )
             output.seek(0)
             return output.read(2 * m.LIMIT).decode(errors="replace")
+        finally:
+            cleanup()
+            atexit.unregister(cleanup)
 
 
 def recipe(j, call, tmp, stop):
@@ -333,6 +371,7 @@ def tick(c):
     job = rpc(c, dict(op="poll", info=info()))
     if not job:
         return False
+    notify("busy")
     lease = dict(job=job["id"], lease=job["lease"])
     stop = threading.Event()
 
@@ -382,9 +421,14 @@ def loop():
 
 def run_loop(c):
     consecutive = 0
+    ready = False
+    notify("connecting")
     while True:
         try:
             worked = tick(c)
+            if worked or not ready:
+                notify("ready")
+                ready = True
             if consecutive:
                 print("Worker reconnected.", file=sys.stderr, flush=True)
                 consecutive = 0
@@ -396,6 +440,9 @@ def run_loop(c):
                     "Pairing declined. Request a new invitation and join again."
                 ) from e
             consecutive += 1
+            ready = False
+            if consecutive == 1:
+                notify("reconnecting")
             delay = min(60, 2 ** min(consecutive, 6)) + random.random()
             if consecutive <= 3 or consecutive % 10 == 0:
                 print(

@@ -108,7 +108,15 @@ def identity():
         if paired
         else "new"
     )
-    return dict(role=role, version=m.__version__)
+    kind, directory = ("hub", m.ROOT) if role == "hub" else ("worker", node.folder())
+    running = False
+    if (directory / f".{kind}.lock").is_file():
+        try:
+            with singleton(directory, kind):
+                pass
+        except ValueError:
+            running = True
+    return dict(role=role, version=m.__version__, running=running)
 
 
 def invite(path):

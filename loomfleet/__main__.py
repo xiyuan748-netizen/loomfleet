@@ -227,8 +227,10 @@ def cli(argv=None):
     elif cmd == "invite":
         lifecycle.invite(args.file)
     elif cmd == "join":
+        node.handle_shutdown()
         lifecycle.join(args.file, args.once)
     elif cmd == "worker":
+        node.handle_shutdown()
         m.check(
             (node.folder() / "node.json").is_file(),
             "No worker identity. Join using an invitation first.",

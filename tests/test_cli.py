@@ -143,7 +143,20 @@ def test_invite_only_once(fleet, tmp_path):
     cli("join", fresh, "--once", home=second)
     assert json.loads(cli("identity", home=second))["role"] == "worker"
     assert "paired" in cli("join", fresh, "--once", home=second, code=2)
-    assert json.loads(cli("identity"))["role"] == "hub"
+    identity = json.loads(cli("identity"))
+    assert identity["role"] == "hub" and identity["running"]
+    assert not json.loads(cli("identity", home=second))["running"]
+    proc = cli("worker", home=second, background=True)
+    for _ in range(20):
+        if json.loads(cli("identity", home=second))["running"]:
+            break
+        time.sleep(0.1)
+    else:
+        pytest.fail("Worker never acquired its profile lock")
+    assert "already" in cli("worker", home=second, code=2)
+    proc.terminate()
+    proc.communicate(timeout=10)
+    assert not json.loads(cli("identity", home=second))["running"]
 
 
 def test_invalid_invite_no_identity(fleet, tmp_path):
