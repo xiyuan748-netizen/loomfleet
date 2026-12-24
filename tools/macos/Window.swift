@@ -75,6 +75,7 @@ struct MainWindow: View {
     case .failed: return t("Couldn’t read this profile", "无法读取本机配置")
     case .idle:
       switch app.role {
+      case "upgrade": return t("Continue from Loomfleet 0.2", "继续使用已有的 Loomfleet")
       case "hub": return t("Resume your hub", "恢复总控")
       case "pending": return t("Finish connecting this Mac", "继续连接这台 Mac")
       case "worker": return t("Reconnect this Mac", "重新连接这台 Mac")
@@ -100,6 +101,11 @@ struct MainWindow: View {
     case .loading, .stopping, .starting, .connecting: return t("Keep this app open.", "请保持应用运行。")
     case .failed: return t("Run a system check before trying again.", "请先运行本机诊断。")
     case .idle:
+      if app.role == "upgrade" {
+        return t(
+          "Finish any pending tasks and close the old app first. Your existing profile and project files stay in place. Only use this version after import.",
+          "请先处理未完成的任务并关闭旧程序。旧配置和项目文件都保留在原处。导入成功后请只运行这个版本。")
+      }
       if app.role == "new" {
         return t(
           "Keep your project on one computer and share only the files each task needs.",
@@ -148,7 +154,7 @@ struct MainWindow: View {
         Spacer()
         if app.pending { ProgressView().controlSize(.small) }
       }
-      .disabled(app.pending || app.phase == .loading)
+      .disabled(app.pending || app.phase == .loading || app.role == "upgrade")
       .buttonStyle(.link).font(.system(size: 13, weight: .medium)).padding(.top, 17)
     }
     .padding(.horizontal, 29).padding(.vertical, 24)
@@ -215,6 +221,24 @@ struct MainWindow: View {
         icon: "arrow.clockwise", title: t("Try again", "重试"),
         hint: t("Reload your local profile.", "重新读取本机配置。")
       ) { app.refresh() }
+    } else if app.phase == .idle && app.role == "upgrade" {
+      let hub = app.previous?.lastPathComponent == "Loomfleet"
+      Decision(
+        icon: "square.and.arrow.down",
+        title: hub ? t("Import the hub", "导入已有总控") : t("Import the worker", "导入执行端身份"),
+        hint: hub
+          ? t(
+            "Keep history, pairings and limits. Review models and automation again.",
+            "保留任务记录、设备配对和额度。重新确认模型及自动写入权限。")
+          : t("Keep this Mac’s pairing. Select local tools again.", "保留与总控的配对，重新选择本机工具。"),
+        primary: true, action: app.migrate)
+      Decision(
+        icon: "arrow.right", title: t("Skip for now", "暂不导入"),
+        hint: t("Set up a separate profile or try a demo.", "另建配置，或先试用本机演示。")
+      ) {
+        app.role = "new"
+        app.previous = nil
+      }
     } else if app.phase == .idle {
       if ["new", "hub"].contains(app.role) {
         Decision(

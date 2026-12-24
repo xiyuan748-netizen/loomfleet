@@ -23,6 +23,7 @@ final class Controller: ObservableObject {
   @Published var inventory: Inventory?
   @Published var diagnostics: Diagnostics?
   @Published var pending = false
+  @Published var previous: URL?
   private var inviteContents: Data?
   private var service: Process?
   private var lastMessage = ""
@@ -46,10 +47,31 @@ final class Controller: ObservableObject {
       self.role = info.role
       self.version = info.version
       self.phase = info.running ? .external : .idle
+      if info.role == "new", let previous = Engine.previousProfile() {
+        self.previous = previous
+        self.role = "upgrade"
+      }
       if resume && !info.running {
         if info.role == "hub" { self.startHub() }
         if info.role == "worker" { self.startWorker() }
       }
+    }
+  }
+
+  func migrate() {
+    guard let previous, !pending, phase == .idle else { return }
+    pending = true
+    Engine.capture(["import-profile", previous.path]) { result in
+      self.pending = false
+      guard result.ok else {
+        self.problem =
+          self.t(
+            "Close the old app and finish any active tasks before importing. ",
+            "请在旧版中完成或取消未结束的任务，然后退出旧程序再导入。") + "\n" + result.text
+        return
+      }
+      self.previous = nil
+      self.refresh(resume: true)
     }
   }
 

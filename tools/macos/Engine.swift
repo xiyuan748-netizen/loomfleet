@@ -11,6 +11,19 @@ struct CommandResult {
 }
 
 enum Engine {
+  static func previousProfile() -> URL? {
+    let env = ProcessInfo.processInfo.environment
+    let fs = FileManager.default
+    guard env["LOOM_HOME"] == nil && env["LOOM_NODE"] == nil,
+      let support = fs.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+    else { return nil }
+    for (folder, file) in [("Loomfleet", "settings.json"), ("LoomfleetWorker", "local/node.json")] {
+      let url = support.appendingPathComponent(folder)
+      if fs.fileExists(atPath: url.appendingPathComponent(file).path) { return url }
+    }
+    return nil
+  }
+
   // Finder applications don't inherit the interactive shell's PATH.
   // Read only known installation directories. Never source shell startup files.
   static func searchPath(_ system: String, home: URL) -> String {

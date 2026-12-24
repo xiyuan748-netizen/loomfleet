@@ -55,6 +55,10 @@ def validate_invite(inv):
         and re.fullmatch(r"[A-Za-z0-9_-]{32,128}", inv["ticket"]),
         "Invalid invitation",
     )
+    validate_target(inv)
+
+
+def validate_target(inv):
     m.check(
         isinstance(inv["hosts"], list) and 1 <= len(inv["hosts"]) <= 8,
         "Check the hub address",

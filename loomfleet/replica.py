@@ -63,7 +63,8 @@ def locations(path, key, root):
         )
 
 
-def inventory(root, db):
+def inventory(root, db, profile=None):
+    profile = profile or m.ROOT
     files = {}
     names = set()
     total = 0
@@ -86,10 +87,10 @@ def inventory(root, db):
 
     add(db, "mesh.db")
     for name in IDENTITY:
-        add(m.ROOT / name, name)
-    if (m.ROOT / "channel").exists():
-        add(m.ROOT / "channel", "channel")
-    files_root = m.ROOT / "runs"
+        add(profile / name, name)
+    if (profile / "channel").exists():
+        add(profile / "channel", "channel")
+    files_root = profile / "runs"
     m.check(not filepolicy.linked(files_root), "Linked run directory.")
     referenced = set()
     if files_root.exists():
@@ -106,7 +107,7 @@ def inventory(root, db):
             )
             for item in items:
                 source = parent / item
-                name = source.relative_to(m.ROOT).as_posix()
+                name = source.relative_to(profile).as_posix()
                 # Only include Loomfleet-owned records and declared output layouts.
                 if not permitted(name):
                     continue
@@ -126,8 +127,10 @@ def inventory(root, db):
                         "Too many referenced blocks.",
                     )
     for digest in sorted(referenced):
-        block = ws.block(digest)
-        add(block, block.relative_to(m.ROOT).as_posix())
+        block = ws.block(digest, profile / "blocks")
+        add(block, block.relative_to(profile).as_posix())
+    if root is None:
+        return files
     filepolicy.rules(root)
     if (root / ".loomignore").exists():
         add(root / ".loomignore", "Project/.loomignore")
@@ -241,7 +244,7 @@ def extract(archive, folder):
     return dict(entries=len(entries), bytes=total)
 
 
-def prepare(folder, destination):
+def prepare(folder, destination, *, keep_project=False):
     """Validate offline, keep paired identities, and remove stale authorizations."""
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(folder / "hub.pem", folder / "hub.key")
@@ -265,8 +268,20 @@ def prepare(folder, destination):
             "Invalid local worker in checkpoint.",
         )
         old = state["project"]
+        if keep_project:
+            m.check(
+                m.valid_project(Path(old)),
+                "Select an available project in the old hub before importing.",
+            )
+            m.check(
+                not state["jobs"].active() and not state["runs"].active(),
+                "Finish or cancel active tasks in the old hub before importing.",
+            )
         state.update(
-            project=str(destination / "Project"), auto=False, grants={}, tickets={}
+            project=old if keep_project else str(destination / "Project"),
+            auto=False,
+            grants={},
+            tickets={},
         )
         state["rtc_keys"] = {
             k: v
@@ -276,8 +291,9 @@ def prepare(folder, destination):
         }
         for record in state["nodes"].values():
             record["last"] = 0
-        (folder / "Project").mkdir(exist_ok=True)
-        filepolicy.rules(folder / "Project")
+        if not keep_project:
+            (folder / "Project").mkdir(exist_ok=True)
+        filepolicy.rules(Path(old) if keep_project else folder / "Project")
         for index, run in enumerate(state["runs"].values()):
             run["auto"] = False
             if run["root"] != old:
@@ -323,6 +339,24 @@ def prepare(folder, destination):
         db.close()
 
 
+def publish(folder):
+    published = []
+    try:
+        # settings.json is the ready marker. Publish it last.
+        for source in sorted(folder.iterdir(), key=lambda p: p.name == "settings.json"):
+            dest = m.ROOT / source.name
+            m.check(
+                not dest.exists() and not filepolicy.linked(dest),
+                "Destination is no longer empty.",
+            )
+            source.rename(dest)
+            published.append(dest)
+    except BaseException:
+        for item in reversed(published):
+            item.rename(folder / item.name)
+        raise
+
+
 def restore(path, key, *, verify=False):
     if not verify:
         m.check(
@@ -345,23 +379,7 @@ def restore(path, key, *, verify=False):
         ) as error:
             raise ValueError("Checkpoint metadata could not be validated.") from error
         if not verify:
-            published = []
-            try:
-                # settings.json is the ready marker. Publish it last.
-                for source in sorted(
-                    folder.iterdir(), key=lambda p: p.name == "settings.json"
-                ):
-                    dest = m.ROOT / source.name
-                    m.check(
-                        not dest.exists() and not filepolicy.linked(dest),
-                        "Destination is no longer empty.",
-                    )
-                    source.rename(dest)
-                    published.append(dest)
-            except BaseException:
-                for item in reversed(published):
-                    item.rename(folder / item.name)
-                raise
+            publish(folder)
         return report
 
 

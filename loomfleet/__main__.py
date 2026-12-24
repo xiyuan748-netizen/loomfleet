@@ -121,6 +121,16 @@ def cli(argv=None):
     h.add_argument("--headless", action="store_true")
     h.add_argument("--no-worker", action="store_true")
     sub.add_parser("invite").add_argument("file", type=Path)
+    migrate = sub.add_parser(
+        "import-profile",
+        help="Copy an offline Loomfleet profile on this computer. The project stays in place.",
+    )
+    migrate.add_argument("source", type=Path)
+    migrate.add_argument(
+        "--check",
+        action="store_true",
+        help="Validate the migration without installing it",
+    )
     budget = sub.add_parser(
         "budget", help="Inspect or change the hub's daily model dispatch limit"
     )
@@ -272,6 +282,11 @@ def cli(argv=None):
         return 0
     if cmd == "identity":
         print(m.dump(lifecycle.identity()))
+        return 0
+    if cmd == "import-profile":
+        from .migration import import_profile
+
+        print(m.dump(import_profile(args.source, check=args.check)))
         return 0
     if cmd in ("preview", "export"):
         data = m.call(dict(op=cmd, id=args.id, path=args.path))

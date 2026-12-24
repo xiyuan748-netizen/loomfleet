@@ -79,6 +79,11 @@
     precondition(controller.role == "new")
     controller.chinese = true
     snapshot(MainWindow(app: controller), "new-cn")
+    controller.previous = URL(fileURLWithPath: args[0]).appendingPathComponent("Loomfleet")
+    controller.role = "upgrade"
+    snapshot(MainWindow(app: controller), "upgrade-cn")
+    controller.role = "new"
+    controller.previous = nil
     controller.chinese = false
     snapshot(MainWindow(app: controller), "new-en")
     snapshot(MainWindow(app: controller), "dark-en")
