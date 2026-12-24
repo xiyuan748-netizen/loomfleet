@@ -17,6 +17,7 @@ import threading
 from aiohttp import web
 
 from . import mesh as m
+from . import workspace as ws
 
 MAX_BODY = 4 * m.LIMIT
 READS = frozenset(
@@ -49,7 +50,28 @@ def response(data, status=200, kind="application/json"):
     )
 
 
+# Leave the scheduler free to process heartbeats while the console builds a snapshot.
+PREPARATIONS = threading.BoundedSemaphore(2)
+
+
 def request(data, key, local):
+    if local and data.get("op") == "start" and data.get("mode") == "recipe":
+        m.check(
+            PREPARATIONS.acquire(blocking=False),
+            "Already preparing two jobs. Please retry shortly.",
+        )
+        try:
+            with m.LOCK:
+                root = m.S["project"]
+            prepared = ws.prepare_data(root, data)
+            with m.LOCK:
+                m.expire()
+                rid = m.start(data, prepared=prepared)
+                m.save()
+                return m.dump({"id": rid}).encode()
+        finally:
+            PREPARATIONS.release()
+
     with m.LOCK:
         m.expire()
         result = m.admin(data) if local else m.worker(data, key)

@@ -204,13 +204,13 @@ def recipe(j, call, tmp, stop):
 
     def fetch(d):
         f = ws.block(d)
-        if not f.exists() or m.sha(f.read_bytes()) != d:
+        if not f.exists() or f.stat().st_size > ws.CHUNK or m.sha(f.read_bytes()) != d:
             data = base64.b64decode(call("download", digest=d)["data"])
             m.check(m.sha(data) == d, "corrupt download")
             m.atomic(f, data)
         return f.read_bytes()
 
-    total = sum(len(v) for v in j["manifest"].values()) * ws.CHUNK
+    total = ws.validate_manifest(j["manifest"]) * ws.CHUNK
     m.check(
         total <= opts.get("max_input_mib", 8192) * m.LIMIT,
         "bundle exceeds local policy",
@@ -235,7 +235,7 @@ def recipe(j, call, tmp, stop):
             stop,
             cfg.get("timeout", 720),
         )
-    outputs = ws.pack(out, ws.project_files(out))
+    outputs = ws.pack(out, list(ws.project_files(out)), max_files=1000, max_blocks=8192)
     for d in set(d for chunks in outputs.values() for d in chunks):
         call(
             "upload", digest=d, data=base64.b64encode(ws.block(d).read_bytes()).decode()

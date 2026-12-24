@@ -17,7 +17,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import __version__, network, scheduling, storage
+from . import __version__, filepolicy, network, scheduling, storage
 from . import workspace as ws
 
 os.umask(0o077)
@@ -175,68 +175,24 @@ EXT = set(
 
 
 def valid(p):
-    return (
-        isinstance(p, str)
-        and 0 < len(p) < 280
-        and all(
-            re.fullmatch(r"[\w ()+-][\w .()+-]*", n)
-            and n == n.strip()
-            and not n.endswith(".")
-            and not re.match(r"(?i)^(con|nul|prn|aux|com[0-9]|lpt[0-9])(?:[.]|$)", n)
-            and n.lower()
-            not in (
-                "node_modules",
-                "library",
-                "target",
-                "build",
-                "dist",
-                "vendor",
-                "temp",
-                "obj",
-                "__pycache__",
-            )
-            for n in p.split("/")
-        )
-        and p.split(".")[-1].lower() in EXT
-        and "." in Path(p).name
-        and not re.search(
-            r"(?i)(secret|credential|password|token|private.key|\.env\b|id_rsa|keychain|auth\.json|config\.local|\.pem\b)",
-            p,
-        )
-    )
+    return filepolicy.portable(p) and Path(p).suffix[1:].lower() in EXT
 
 
 def safe(root, p):
     check(valid(p), "文件不在允许范围 " + str(p)[:100])
-    x = Path(root)
-    check(x.is_dir() and not x.is_symlink(), "项目路径不可用")
+    x = filepolicy.project_root(root)
+    filepolicy.enforce(x, p)
     for n in p.split("/"):
         x = x / n
-        check(
-            not x.is_symlink() and not getattr(x, "is_junction", lambda: False)(),
-            "禁止符号链接",
-        )
+        check(not filepolicy.linked(x), "禁止符号链接")
     check(x.resolve() == x and (not x.exists() or x.is_file()), "无效路径")
     return x
 
 
 def catalog(root):
-    out = []
-    check(Path(root).is_dir(), "项目不可用")
-    for d, dirs, files in os.walk(root):
-        rel = Path(d).relative_to(root)
-        dirs[:] = [
-            n
-            for n in sorted(dirs)
-            if valid((rel / n / "a.md").as_posix()) and not (Path(d) / n).is_symlink()
-        ]
-        for f in sorted(files):
-            p = (rel / f).as_posix()
-            if valid(p) and not (Path(d) / f).is_symlink():
-                out.append(p)
-            if len(out) >= 2500:
-                return out
-    return out
+    from itertools import islice
+
+    return list(islice((p for p in ws.project_files(root) if valid(p)), 2500))
 
 
 def readset(root, paths):
@@ -355,7 +311,7 @@ def schedule(r, kind, task, target="", engine=None):
     return j
 
 
-def start(a):
+def start(a, prepared=None):
     goal = a.get("goal", "").strip()
     check(0 < len(goal) <= 6000, "请输入目标，最多 6000 字")
     mode = a.get("mode", "team")
@@ -413,7 +369,7 @@ def start(a):
             "verification requires team or single",
         )
     if mode == "recipe":
-        ws.prepare(r, a)
+        ws.prepare(r, a, prepared)
         r["auto"] = False
     storefiles(r, "base", files)
     S["runs"][r["id"]] = r
@@ -996,6 +952,7 @@ def admin(a):
 
 def serve(on_ready=None, on_bound=None):
     import asyncio
+
     from . import server
 
     asyncio.run(server.run(on_ready, on_bound))

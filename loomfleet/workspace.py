@@ -7,11 +7,13 @@ import json
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import sys
-import unicodedata
+from functools import lru_cache
 from pathlib import Path
 
+from . import filepolicy
 from . import mesh as m
 
 CHUNK = 256 * 1024
@@ -75,40 +77,17 @@ def channel():
 
 
 def relative(p):
-    m.check(
-        isinstance(p, str)
-        and m.valid(p + ".txt")
-        and len(p) < 235
-        and all(not n.endswith((" ", ".")) for n in p.split("/")),
-        "blocked path",
-    )
-    m.check(
-        Path(p).suffix.lower()
-        not in {
-            ".pfx",
-            ".key",
-            ".pem",
-            ".p12",
-            ".kdbx",
-            ".der",
-            ".jks",
-            ".db",
-            ".sqlite",
-        },
-        "private format",
-    )
+    m.check(filepolicy.portable(p), "Blocked or private path.")
     return p
 
 
 def member(root, p):
-    x = Path(root)
+    x = filepolicy.project_root(root)
+    filepolicy.enforce(x, p)
     for n in relative(p).split("/"):
         x = x / n
-        m.check(
-            not x.is_symlink() and not getattr(x, "is_junction", lambda: False)(),
-            "links forbidden",
-        )
-    m.check(x.resolve() == x and x.is_file(), "expected plain file")
+        m.check(not filepolicy.linked(x), "Links are not supported.")
+    m.check(x.resolve() == x and x.is_file(), "Expected a regular file.")
     return x
 
 
@@ -117,98 +96,201 @@ def block(d):
     return m.ROOT / "blocks" / d[:2] / d
 
 
-def pack(root, paths):
+def cache(data, d):
+    path = block(d)
+    if (
+        not path.exists()
+        or path.stat().st_size != len(data)
+        or m.sha(path.read_bytes()) != d
+    ):
+        m.atomic(path, data)
+    return path
+
+
+def checked_block(d):
+    path = block(d)
+    m.check(path.stat().st_size <= CHUNK, "Damaged block. Resubmit the original file.")
+    data = path.read_bytes()
+    m.check(m.sha(data) == d, "Damaged block. Resubmit the original file.")
+    return data
+
+
+def validate_manifest(manifest, *, max_files=10000, max_blocks=32768):
+    m.check(
+        isinstance(manifest, dict) and len(manifest) <= max_files,
+        "File count exceeds limit.",
+    )
+    seen = set()
+    count = 0
+    for p, ds in manifest.items():
+        k = filepolicy.normalize(relative(p))
+        m.check(k not in seen, "Colliding filenames.")
+        seen.add(k)
+        m.check(isinstance(ds, list), "Invalid file manifest.")
+        count += len(ds)
+        m.check(count <= max_blocks, "Bundle exceeds block limit.")
+        for digest in ds:
+            block(digest)
+    return count
+
+
+def pack(root, paths, *, max_files=10000, max_blocks=32768):
     manifest = {}
     seen = set()
+    count = 0
+    m.check(len(paths) <= max_files, "Too many files in one bundle.")
     for p in sorted(paths):
-        k = unicodedata.normalize("NFC", p).casefold()
-        m.check(k not in seen, "colliding filenames")
+        k = filepolicy.normalize(relative(p))
+        m.check(k not in seen, "Colliding filenames.")
         seen.add(k)
         f = member(root, p)
+        before = f.stat()
+        m.check(
+            before.st_size <= CHUNK * (max_blocks - count),
+            "Bundle exceeds block limit.",
+        )
         ds = []
         with f.open("rb") as src:
             while data := src.read(CHUNK):
+                count += 1
+                m.check(count <= max_blocks, "Bundle exceeds block limit.")
                 d = m.sha(data)
-                if not block(d).exists():
-                    m.atomic(block(d), data)
+                cache(data, d)
                 ds.append(d)
+        after = f.stat()
+        m.check(
+            (before.st_ino, before.st_mtime_ns, before.st_size)
+            == (after.st_ino, after.st_mtime_ns, after.st_size),
+            "Input changed during preparation. Resubmit the task.",
+        )
         manifest[p] = ds
     m.check(
         len(m.dump(manifest).encode()) < 12 * m.LIMIT,
-        "split this bundle into smaller tasks",
+        "Split this bundle into smaller tasks.",
     )
     return manifest
 
 
+@lru_cache(maxsize=8)
+def _allowed_blocks(path, signature):
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    return frozenset(d for ds in manifest.values() for d in ds)
+
+
+def allowed_blocks(run):
+    path = m.folder(run) / "manifest.json"
+    st = path.stat()
+    return _allowed_blocks(
+        path, (st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+    )
+
+
 def project_files(root):
-    for d, dirs, files in os.walk(root):
+    root = filepolicy.project_root(root)
+    patterns = filepolicy.rules(root)
+
+    def onerror(err):
+        raise err
+
+    for d, dirs, files in os.walk(root, onerror=onerror):
         rel = Path(d).relative_to(root)
         dirs[:] = [
             n
-            for n in dirs
-            if m.valid((rel / n / "x.txt").as_posix())
-            and not (Path(d) / n).is_symlink()
-            and not getattr(Path(d) / n, "is_junction", lambda: False)()
+            for n in sorted(dirs)
+            if filepolicy.portable((rel / n).as_posix())
+            and not filepolicy.excluded((rel / n).as_posix(), patterns)
+            and not filepolicy.linked(Path(d) / n)
         ]
-        for name in files:
+        for name in sorted(files):
             p = (rel / name).as_posix()
-            try:
-                member(root, p)
-            except ValueError:
-                continue
-            yield p
+            f = Path(d) / name
+            if (
+                filepolicy.portable(p)
+                and not filepolicy.excluded(p, patterns)
+                and not filepolicy.linked(f)
+                and f.is_file()
+            ):
+                yield p
 
 
-def prepare(r, a):
-    m.check(names([a["recipe"]]), "invalid recipe")
-    paths = list(project_files(r["root"])) if a.get("clone") else a.get("files", [])
-    manifest = pack(r["root"], paths)
+def prepare_data(root, a):
+    from .recipes import BUILTINS
+
+    m.check(names([a.get("recipe")]), "Choose a valid tool.")
+    paths = list(project_files(root)) if a.get("clone") else a.get("files", [])
+    m.check(
+        isinstance(paths, list) and all(isinstance(p, str) for p in paths),
+        "Invalid list of files.",
+    )
+    m.check(
+        paths or a["recipe"] not in BUILTINS,
+        "Select input files before running this tool.",
+    )
+    return root, paths, pack(root, paths)
+
+
+def prepare(r, a, prepared=None):
+    root, paths, manifest = (
+        prepared if prepared is not None else prepare_data(r["root"], a)
+    )
+    m.check(
+        root == r["root"], "Project changed during preparation. Resubmit this task."
+    )
     r.update(recipe=a["recipe"], files=paths, clone=bool(a.get("clone")))
     m.storefiles(r, "manifest", manifest)
 
 
 def transfer(r, j, a):
     d = a["digest"]
-    path = block(d)
+    block(d)
     if a["op"] == "download":
-        m.check(
-            any(d in ds for ds in m.loadfiles(r, "manifest").values()), "out of scope"
-        )
-        return {"data": base64.b64encode(path.read_bytes()).decode()}
+        m.check(d in allowed_blocks(r), "out of scope")
+        return {"data": base64.b64encode(checked_block(d)).decode()}
     data = base64.b64decode(a["data"], validate=True)
     m.check(len(data) <= CHUNK and m.sha(data) == d, "damaged block")
     known = j.setdefault("uploaded", {})
-    m.check(len(known) < 8192, "output block limit")
-    if not path.exists():
-        m.atomic(path, data)
+    m.check(d in known or len(known) < 8192, "output block limit")
+    cache(data, d)
     known[d] = len(data)
     return {}
 
 
 def materialize(root, manifest, get):
+    validate_manifest(manifest)
     for p, ds in manifest.items():
         f = root / relative(p)
         f.parent.mkdir(parents=True, exist_ok=True)
         with f.open("xb") as dst:
             for d in ds:
                 data = get(d)
-                m.check(m.sha(data) == d, "bad checksum")
+                m.check(len(data) <= CHUNK and m.sha(data) == d, "bad checksum")
                 dst.write(data)
 
 
 def finish(r, j, x):
     manifest = x["manifest"]
     authorized = j.get("uploaded", {})
+    validate_manifest(manifest, max_files=1000, max_blocks=8192)
     m.check(
-        len(manifest) <= 1000
-        and sum(len(ds) for ds in manifest.values()) <= 8192
-        and all(d in authorized for ds in manifest.values() for d in ds),
-        "invalid output",
+        all(d in authorized for ds in manifest.values() for d in ds), "Invalid output."
     )
+    summary = str(x["summary"])[:4096]
     location = m.folder(r) / ("result-" + j["lease"])
-    materialize(location, manifest, lambda d: block(d).read_bytes())
+    tmp = m.folder(r) / (".receiving-" + m.uid())
+    tmp.mkdir()
+    try:
+        materialize(tmp, manifest, lambda d: block(d).read_bytes())
+        tmp.replace(location)
+    finally:
+        if tmp.exists():
+            shutil.rmtree(tmp, ignore_errors=True)
     m.storefiles(r, "output", manifest)
-    r.update(status="done", summary=str(x["summary"])[:4096], artifacts=list(manifest))
+    r.update(
+        status="done",
+        summary=summary,
+        artifacts=list(manifest),
+        result_dir=location.name,
+    )
     j.pop("uploaded", None)
 
 
@@ -217,6 +299,18 @@ def grant(a):
     m.check(
         node in m.S["nodes"] and not m.S["nodes"][node].get("revoked"), "unknown node"
     )
+    ttl = int(a.get("ttl", 3600))
+    m.check(1 <= ttl <= 86400, "Grant lifetime must be between 1 second and 24 hours.")
+    resources = a.get("resources", [])
+    m.check(
+        isinstance(resources, list)
+        and all(
+            rid in m.S["runs"] and m.S["runs"].peek(rid)["root"] == m.S["project"]
+            for rid in resources
+        ),
+        "Only runs belonging to this project can be shared.",
+    )
+    m.check(not a.get("test") or names([a["test"]]), "Unknown test.")
     files = a["files"]
     m.readset(m.S["project"], files)
     writes = a.get("write", [])
@@ -231,7 +325,7 @@ def grant(a):
         files=files,
         write=writes,
         root=m.S["project"],
-        expires=m.now() + min(86400, int(a.get("ttl", 3600))),
+        expires=m.now() + ttl,
         runs=[],
         resources=a.get("resources", []),
         test=a.get("test"),
@@ -321,9 +415,7 @@ def access(a, node):
             "only PNG artifacts <= 4 MiB",
         )
         return {
-            "png": base64.b64encode(
-                b"".join(block(d).read_bytes() for d in ds)
-            ).decode()
+            "png": base64.b64encode(b"".join(checked_block(d) for d in ds)).decode()
         }
     if tool == "remote_run_tests" and g.get("test"):
         m.check(
