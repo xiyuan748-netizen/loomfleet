@@ -300,7 +300,7 @@ def schedule(r, kind, task, target="", engine=None):
     return j
 
 
-def start(a, prepared=None):
+def start(a, prepared=None, sample=False):
     goal = a.get("goal", "").strip()
     check(0 < len(goal) <= 6000, "请输入目标，最多 6000 字")
     mode = a.get("mode", "team")
@@ -311,7 +311,7 @@ def start(a, prepared=None):
         or (engine != "builtin" and ws.names([engine])),
         "未知 Agent",
     )
-    root = S["project"]
+    root = str(ROOT / "samples") if sample else S["project"]
     files = readset(root, a.get("files", [])) if mode != "recipe" else {}
     target = a.get("target", "")
     check(
@@ -341,6 +341,7 @@ def start(a, prepared=None):
         created=now(),
         engine=engine,
         auto=S["auto"],
+        sample=sample,
         verify=a.get("verify"),
         workers=list(dict.fromkeys(allowed)),
         queue_timeout=timeout,
@@ -350,7 +351,7 @@ def start(a, prepared=None):
         summary="",
         error="",
         parts=[],
-        memory=S["memory"],
+        memory="" if mode in ("recipe", "probe") else S["memory"],
     )
     if r["verify"]:
         check(
@@ -828,6 +829,18 @@ def valid_project(root):
 
 def admin(a):
     op = a["op"]
+    if op in ("board", "browse_history", "sample", "grants", "preferences"):
+        from . import console
+
+        if op == "board":
+            return console.board()
+        if op == "browse_history":
+            return console.history(a)
+        if op == "sample":
+            return {"id": console.sample()}
+        if op == "grants":
+            return console.grants()
+        return {k: S[k] for k in ("project", "memory", "endpoint", "auto", "cap")}
     if op in ("agents", "set_agents"):
         from . import agents
 
@@ -852,6 +865,10 @@ def admin(a):
     if op == "inspect":
         return describe(a["id"])
     if op == "history":
+        if a.get("q") or a.get("filter"):
+            from .console import history
+
+            return history(a)
         limit = max(1, min(100, int(a.get("limit", 25))))
         offset = max(0, int(a.get("offset", 0)))
         return dict(
@@ -940,6 +957,8 @@ def admin(a):
             check(r["status"] in ("working", "ready"), "该任务不可取消")
             stop(r, "")
         elif op == "again":
+            if r.get("sample"):
+                return admin(dict(op="sample"))
             check(r["root"] == S["project"], "请先切回原项目")
             return {"id": start(r)}
         elif op == "show":

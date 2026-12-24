@@ -5,6 +5,7 @@ import json
 import os
 import time
 from pathlib import Path
+
 import pytest
 
 
@@ -54,6 +55,7 @@ def test_corrupt_manifest_stops_cleanup(hub):
 
 def test_no_cache_keeps_blocks_in_task_directory(hub, tmp_path, monkeypatch):
     import threading
+
     from loomfleet import node
 
     m = hub

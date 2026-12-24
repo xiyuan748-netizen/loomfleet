@@ -24,6 +24,11 @@ READS = frozenset(
     (
         "state",
         "health",
+        "board",
+        "browse_history",
+        "grants",
+        "preferences",
+        "agents",
         "inspect",
         "history",
         "catalog",
@@ -55,6 +60,14 @@ PREPARATIONS = threading.BoundedSemaphore(2)
 
 
 def request(data, key, local):
+    if local and data["op"] == "browse":
+        from .console import browse
+
+        return m.dump(browse()).encode()
+    if local and data["op"] == "doctor":
+        from .diagnostics import doctor
+
+        return m.dump(doctor()).encode()
     if local and data["op"] in ("storage", "cleanup"):
         from . import retention
 

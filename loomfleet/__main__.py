@@ -42,6 +42,7 @@ def cli(argv=None):
         "panel",
         "status",
         "health",
+        "sample",
         "doctor",
         "worker",
         "demo",
@@ -92,6 +93,8 @@ def cli(argv=None):
     undo.add_argument("id")
     undo.add_argument("--confirm", action="store_true", required=True)
     history = sub.add_parser("history")
+    history.add_argument("--filter", help="Filter by status")
+    history.add_argument("--q", help="Search goal or ID")
     history.add_argument("--offset", type=int, default=0)
     history.add_argument("--limit", type=int, default=25)
     h = sub.add_parser("hub", help="Run the controller and open the local console")
