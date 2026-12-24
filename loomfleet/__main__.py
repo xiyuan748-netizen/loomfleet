@@ -45,12 +45,26 @@ def cli(argv=None):
         "sample",
         "doctor",
         "worker",
-        "demo",
         "signal",
         "stop-service",
         "autostart",
     ):
         sub.add_parser(name)
+    demo = sub.add_parser(
+        "demo", help="Run an isolated, account-free network using synthetic data"
+    )
+    demo.add_argument("--workers", type=int, default=3)
+    demo.add_argument("--rounds", type=int, default=1)
+    demo.add_argument(
+        "--burst",
+        action="store_true",
+        help="Run one targeted file task on every worker in each round",
+    )
+    demo.add_argument(
+        "--rtc",
+        action="store_true",
+        help="Exercise optional local signaling and WebRTC",
+    )
     for name in ("inspect", "cancel", "again", "merge", "diff"):
         sub.add_parser(name).add_argument("id", help="Run identifier")
     for name in ("storage", "cleanup"):
@@ -159,7 +173,7 @@ def cli(argv=None):
     if cmd == "demo":
         from .demo import run
 
-        return run()
+        return run(args)
     from . import lifecycle, node
     from . import mesh as m
 

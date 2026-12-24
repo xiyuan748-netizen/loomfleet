@@ -136,6 +136,7 @@ def static_resource(req):
 def application(local):
     app = web.Application(client_max_size=MAX_BODY)
     slots = asyncio.Semaphore(12 if local else 64)
+    snapshots = asyncio.Semaphore(2)
     host = f"127.0.0.1:{m.UI}"
     path = "/control" if local else "/v1"
     admin = m.conf()["admin"] if local else None
@@ -170,7 +171,16 @@ def application(local):
                 async with asyncio.timeout(15):
                     raw = await req.read()
                 data = decode(raw)
-                body = await asyncio.to_thread(request, data, key, local)
+                if local and data["op"] == "start" and data.get("mode") == "recipe":
+                    # Backpressure on bundle creation stays off the shared worker thread pool.
+                    async with asyncio.timeout(45):
+                        await snapshots.acquire()
+                    try:
+                        body = await asyncio.to_thread(request, data, key, local)
+                    finally:
+                        snapshots.release()
+                else:
+                    body = await asyncio.to_thread(request, data, key, local)
                 if local and data["op"] == "export":
                     return web.Response(
                         body=body,
