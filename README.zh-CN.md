@@ -74,6 +74,8 @@
 
 ## 从源码运行
 
+以下命令安装 0.5.2 预览版。要试用新版[查看队列](docs/getting-started.zh-CN.md#查看队列)和[安卓直连测试](docs/verification.md#android-direct-connection-on-loopback)，请把克隆命令中的 `--branch v0.5.2` 换成 `--branch main`。
+
 准备 Git、Python 3.11 及以上版本，激活虚拟环境后运行以下命令。首次安装依赖需要联网。
 
 ```sh

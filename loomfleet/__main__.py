@@ -129,8 +129,11 @@ def cli(argv=None):
     undo = sub.add_parser("undo", help="Restore the pre-delivery files if unchanged")
     undo.add_argument("id")
     undo.add_argument("--confirm", action="store_true", required=True)
+    sub.add_parser("queue", help="Show aggregate wait reasons and queue deadlines")
     history = sub.add_parser("history")
-    history.add_argument("--filter", help="Filter by status")
+    history.add_argument(
+        "--filter", help="Filter by status or use queued for waiting tasks"
+    )
     history.add_argument("--q", help="Search goal or ID")
     history.add_argument("--offset", type=int, default=0)
     history.add_argument("--limit", type=int, default=25)

@@ -530,6 +530,40 @@ svg {
 .metrics {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
+.queue-notice {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 15px 20px;
+}
+.queue-notice > div {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.queue-notice h2 {
+  font-size: 15px;
+  line-height: 1.5;
+}
+.queue-notice p {
+  margin-top: 3px;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.queue-notice p span {
+  text-wrap: balance;
+}
+.in-queue .row-copy small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.in-queue .queue-time {
+  color: var(--brand-text);
+}
 .metric,
 .quick,
 .card {
@@ -1586,6 +1620,17 @@ details[open] {
   }
 }
 @media (max-width: 700px) {
+  .queue-notice {
+    padding: 13px 14px;
+    gap: 10px;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: start;
+  }
+  .queue-notice button {
+    grid-column: 2;
+    justify-self: start;
+  }
   :root {
     --gutter: 16px;
     --radius: 13px;

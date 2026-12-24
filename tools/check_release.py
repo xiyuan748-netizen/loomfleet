@@ -206,7 +206,7 @@ def check(path, source, private):
             android
             and name.startswith("assets/")
             and name.rsplit("/", 1)[1]
-            in ("common.js", "app.js", "pair-phone.js", "direct-phone.js")
+            in ("common.js", "app.js", "queue.js", "pair-phone.js", "direct-phone.js")
         ):
             raise ValueError("A desktop-only asset was included in the phone app")
         if wheel and name.endswith(".dist-info/METADATA"):

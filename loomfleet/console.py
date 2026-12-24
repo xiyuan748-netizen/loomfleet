@@ -7,6 +7,7 @@ import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
+from typing import NamedTuple
 
 from . import limits, scheduling
 from . import mesh as m
@@ -83,6 +84,8 @@ def history(a):
     search = a.get("q", "").strip().casefold()[:160]
     limit = max(1, min(100, int(a.get("limit", 25))))
     offset = max(0, int(a.get("offset", 0)))
+    if status == "queued":
+        return queued_history(search, offset, limit)
     if not status and not search:
         runs = m.S["runs"]
         return dict(
@@ -120,20 +123,85 @@ def history(a):
     )
 
 
-def board():
-    t = m.now()
+class QueueSnapshot(NamedTuple):
+    busy: set
+    waiting: dict
+    report: dict
+
+
+def queue_snapshot(t):
+    """Count each run once, retaining every step in the reason totals."""
+
+    def order(item):
+        # All steps in one run inherit the same timeout. On a tie, prefer
+        # a concrete obstacle over a step ready for immediate pickup.
+        return item["since"], item["reason"] == "dispatching"
+
     active = m.S["jobs"].active()
     busy = {j["node"] for j in active if j["status"] == "busy"}
+    running = Counter(j["run"] for j in active if j["status"] == "busy")
     holds = Counter()
     states = {}
     for j in active:
+        if j["status"] != "queue":
+            continue
         run = m.S["runs"][j["run"]]
-        why = scheduling.reason(j, run, m.S, t, busy)
-        if why:
-            states.setdefault(
-                j["run"], dict(reason=why, requirement=scheduling.requirement(j, run))
-            )
-            holds[why] += 1
+        step = scheduling.queue_detail(j, run, m.S, t, busy)
+        holds[step["reason"]] += 1
+        previous = states.get(j["run"])
+        if previous:
+            step = min(previous, step, key=order)
+        step["steps"] = (previous["steps"] if previous else 0) + 1
+        step["running"] = running[j["run"]]
+        states[j["run"]] = step
+    report = {
+        "now": t,
+        "running_steps": running.total(),
+        "parallel": limits.current(m.S)["parallel"],
+        "queued_tasks": len(states),
+        "queued_steps": holds.total(),
+        "oldest_since": min((s["since"] for s in states.values()), default=None),
+        "next_deadline": min(
+            (s["deadline"] for s in states.values() if s["deadline"] is not None),
+            default=None,
+        ),
+        "reasons": holds,
+    }
+    return QueueSnapshot(busy, states, report)
+
+
+def queued_history(search, offset, limit):
+    """List live queue entries by earliest deadline, without reading old results."""
+    waiting = queue_snapshot(m.now()).waiting
+    runs = m.S["runs"]
+    ids = [
+        uid
+        for uid in waiting
+        if not search or search in uid or search in runs.peek(uid)["goal"].casefold()
+    ]
+    ids.sort(
+        key=lambda uid: (
+            waiting[uid]["deadline"] is None,
+            waiting[uid]["deadline"],
+            waiting[uid]["since"],
+            uid,
+        )
+    )
+    if offset >= len(ids):
+        offset = ((len(ids) - 1) // limit) * limit if ids else 0
+    return {
+        "total": len(ids),
+        "offset": offset,
+        "runs": [
+            {**summary(runs.peek(uid)), "queue": waiting[uid]}
+            for uid in ids[offset : offset + limit]
+        ],
+    }
+
+
+def board():
+    t = m.now()
+    snapshot = queue_snapshot(t)
     nodes = {
         k: {p: x for p, x in v.items() if p not in ("hash", "enroll")}
         for k, v in m.S["nodes"].items()
@@ -142,7 +210,7 @@ def board():
         n.update(
             online=n["last"] > t - scheduling.ONLINE_FOR
             and not n.get("revoked", False),
-            busy=uid in busy,
+            busy=uid in snapshot.busy,
         )
     return dict(
         now=t,
@@ -152,8 +220,9 @@ def board():
         events=m.S["events"][:30],
         recent=[summary(r) for r in m.S["runs"].recent(8)],
         counts=statuses(),
-        waiting=states,
-        holds=holds,
+        waiting=snapshot.waiting,
+        holds=snapshot.report["reasons"],
+        queue=snapshot.report,
         project=m.S["project"],
         port=m.PORT,
         paused=m.S["paused"],

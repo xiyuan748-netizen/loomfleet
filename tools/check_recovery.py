@@ -146,6 +146,82 @@ def exercise(root, args):
     def workers(state):
         return sorted(k for k in state["nodes"] if k != state["local"])
 
+    def check_offline(ids):
+        """Exercise an actual missed heartbeat and a return to the same profile."""
+        stop("w1", force=True)
+        print(json.dumps({"event": "waiting-for-offline"}), flush=True)
+        wait(
+            lambda s: any(s["now"] - s["nodes"][k]["last"] >= 30 for k in ids),
+            "offline detection",
+        )
+        board = call("board")
+        offline = [k for k in ids if not board["nodes"][k]["online"]]
+        require(len(offline) == 1, "Expected exactly one offline worker")
+        target = offline[0]
+        sheet = project / "backlog.csv"
+        sheet.write_text("order,units\n1001,2\n1002,\n", encoding="utf-8")
+        query = {
+            "mode": "recipe",
+            "recipe": "lookup",
+            "files": [sheet.name],
+            "lookup": ["units", "", "order"],
+            "workers": [target],
+        }
+        backlog = {
+            call("start", goal=f"Waiting {i}", queue_timeout=0, **query)["id"]
+            for i in range(32)
+        }
+        require(len(backlog) == 32, "Task identities must be distinct")
+        short = call("start", goal="Expires", queue_timeout=4, **query)["id"]
+        require(call("board")["holds"] == {"offline": 33}, "Unexpected wait reason")
+        stop("hub", force=True)
+        start_hub()
+        wait(
+            lambda s: any(
+                r["id"] == short and r["status"] == "failed" for r in s["runs"]
+            ),
+            "deadline after restart",
+        )
+        require(
+            "offline" in call("inspect", id=short)["error"], "Missing expiry reason"
+        )
+        board = call("board")
+        require(
+            set(board["waiting"]) == backlog and board["holds"] == {"offline": 32},
+            "The remaining work should still be waiting for the same worker",
+        )
+        if "queue" in board:
+            summary = call("queue")
+            require(
+                summary["next_deadline"] is None and summary["queued_tasks"] == 32,
+                "Open-ended deadlines changed",
+            )
+        spawn("w1", "worker")
+        final = wait(
+            lambda s: backlog <= {r["id"] for r in s["runs"] if r["status"] == "done"},
+            "finishing the backlog",
+        )
+        require(workers(final) == ids, "A returning worker changed identity")
+        require(not call("board")["waiting"], "A step was left in the queue")
+        for rid in backlog:
+            jobs = call("inspect", id=rid)["jobs"]
+            require(
+                len(jobs) == 1
+                and jobs[0]["node"] == target
+                and jobs[0]["attempt"] == 1,
+                "Reassigned or duplicated step",
+            )
+            preview = call("preview", id=rid, path="lookup.json")
+            require(
+                json.loads(preview["text"])["preview"]
+                == [{"line": 3, "value": "1002", "shortened": False}],
+                "Unexpected result after reconnect",
+            )
+        print(
+            json.dumps({"event": "reconnected", "completed": 32, "expired": 1}),
+            flush=True,
+        )
+
     def check(n, ids, mode, references):
         if mode == "probe":
             (project / "note.md").write_text(f"one\ntwo\n{n}", encoding="utf-8")
@@ -296,6 +372,8 @@ def exercise(root, args):
             )
             if n < args.cycles:
                 time.sleep(max(0, args.interval - elapsed))
+        if args.offline:
+            check_offline(ids)
         require(
             call("budget")["total"] == 0, "Unexpected model charge to the test counter"
         )
@@ -333,6 +411,11 @@ def main():
         "--batch",
         action="store_true",
         help="Issue four invitations together, expire one and check the other three (0.3.1+)",
+    )
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="After the timed checks, keep a worker offline through a hub restart (0.5.2+)",
     )
     args = parser.parse_args()
     if args.cycles < 1 or args.interval < 0 or not math.isfinite(args.interval):

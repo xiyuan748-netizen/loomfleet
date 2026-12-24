@@ -98,6 +98,9 @@ def test_operator_must_approve_exact_request(phones):
     board = one.call("board")
     assert one.token != old and board["paired"] and set(board["nodes"]) == {uid}
     assert board["project"] == "" and not board["models"] and board["budget"] is None
+    assert "queue" not in board and "waiting" not in board and "holds" not in board
+    with pytest.raises(tasks.Denied):
+        one.call("queue")
     assert all(
         s not in m.dump(board)
         for s in (str(m.ROOT), m.S["memory"], m.S["endpoint"], other, "claude", "codex")

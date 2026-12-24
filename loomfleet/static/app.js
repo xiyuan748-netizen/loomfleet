@@ -22,7 +22,6 @@ import {
   nodeName,
   on,
   option,
-  reason,
   recipe,
   recipeNames,
   stateNames,
@@ -41,6 +40,7 @@ import {
   budgetCard,
 } from "./forms.js";
 import { detail, refreshDetail } from "./reports.js";
+import { queueLine, queueNotice, queueTime, taskError } from "./queue.js";
 import "./pair-phone.js";
 
 const labels = {
@@ -78,7 +78,11 @@ function top(connected = true) {
 }
 function taskRow(r) {
   const tool = r.mode === "recipe" ? recipe(r.recipe) : modes[r.mode] || r.mode;
-  const message = reason(ctx.board.waiting[r.id]);
+  const entry = r.queue || (r.status === "working" && ctx.board.waiting[r.id]);
+  const badge = entry?.running === 0 && !r.held ? { status: "queue" } : r;
+  const message =
+    queueLine(entry, !r.queue) ||
+    (r.error?.startsWith("Queue deadline reached: ") && taskError(r.error));
   const spec = recipeNames[r.recipe];
   const glyph =
     spec?.[2] ||
@@ -91,8 +95,8 @@ function taskRow(r) {
     : t("No input files", "无输入文件");
   return `<button class="task-row" type="button" data-do="detail" data-key="${h(r.id)}">
  ${boxIcon(glyph, r.mode === "recipe" ? "teal" : "indigo")}
- <span class="row-copy"><b>${h(goals(r))}</b><small>${h(message || tool + " · " + count)}${r.other_project ? " · " + t("Other project", "其他项目") : ""}</small></span>
- ${chip(r)}<time>${h(timestamp(r.created, true))}</time>${icon("right", 16)}</button>`;
+ <span class="row-copy"><b>${h(goals(r))}</b><small>${h(message || tool + " · " + count)}${r.other_project ? " · " + t("Other project", "其他项目") : ""}</small>${r.queue ? `<small class="queue-time">${h(queueTime(entry, true))}</small>` : ""}</span>
+ ${chip(badge)}<time>${h(timestamp(r.created, true))}</time>${icon("right", 16)}</button>`;
 }
 
 function workerRow([id, n]) {
@@ -150,6 +154,7 @@ function home() {
  ${metric(t("Awaiting review", "待确认"), fmt(b.counts.ready), "clock", "orange", "filter", "ready")}
  ${metric(t("Completed", "已完成"), fmt(b.counts.done), "verified", "green", "filter", "done")}
  </div>
+ ${queueNotice()}
  <section aria-label="${t("Quick actions", "常用工具")}"><div class="section-head"><h2>${t("Quick tools", "常用工具")}</h2>${button(t("All tools", "全部工具"), "create", "layers", "ghost small")}</div>
  <div class="quick-grid">${quick}</div></section>
  <div class="split">
@@ -167,7 +172,7 @@ function home() {
 function historyFrame() {
   return `${title(labels.tasks, t("Search across projects or filter by status.", "按任务名称、编号或状态查找历史记录。"), createTask())}
  <section class="card"><div class="filters"><label class="search">${icon("search")}<input id="query" type="search" aria-label="${t("Search tasks", "搜索任务")}" placeholder="${t("Search tasks", "搜索任务")}" value="${h(ctx.search)}"></label>
- <select id="filter" aria-label="${t("Status", "任务状态")}">${option("", t("All statuses", "全部状态"))}${["working", "ready", "done", "failed", "cancelled", "merging"].map((k) => option(k, stateNames[k], ctx.filter === k)).join("")}</select></div>
+ <select id="filter" aria-label="${t("Status", "任务状态")}">${option("", t("All statuses", "全部状态"))}${option("queued", t("In queue", "排队中"), ctx.filter === "queued")}${["working", "ready", "done", "failed", "cancelled", "merging"].map((k) => option(k, stateNames[k], ctx.filter === k)).join("")}</select></div>
  <div id="history-list" aria-busy="true"></div></section>`;
 }
 let historyRequest = 0;
@@ -183,6 +188,8 @@ async function showHistory() {
       limit: ctx.limit,
     });
     if (!el.isConnected || id !== historyRequest) return;
+    if (ctx.filter === "queued") ctx.offset = p.offset;
+    el.classList.toggle("in-queue", ctx.filter === "queued");
     const rows = p.runs.map(taskRow).join("");
     const next = p.offset + p.runs.length;
     const range = p.total
@@ -309,6 +316,7 @@ async function refresh(force = false) {
         $("#query").oninput = (e) => {
           ctx.search = e.target.value;
           ctx.offset = 0;
+          ++historyRequest;
           clearTimeout(typing);
           typing = setTimeout(showHistory, 220);
         };

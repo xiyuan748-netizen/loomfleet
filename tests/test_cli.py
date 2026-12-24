@@ -117,7 +117,14 @@ def test_hub_lifecycle(fleet, tmp_path):
     report = json.loads(cli("run", "Document", "--mode", "report"))
     status = json.loads(cli("inspect", report["id"]))
     assert status["jobs"][0]["reason"] == "missing_model"
+    queue = json.loads(cli("queue"))
+    assert queue["reasons"] == {"missing_model": 1}
+    assert queue["queued_tasks"] == queue["queued_steps"] == 1
+    matches = json.loads(cli("history", "--filter", "queued", "--q", "doc"))
+    assert matches["total"] == 1 and matches["runs"][0]["id"] == report["id"]
+    assert matches["runs"][0]["queue"]["deadline"] == queue["next_deadline"]
     cli("cancel", report["id"])
+    assert json.loads(cli("queue"))["queued_steps"] == 0
     assert json.loads(cli("inspect", report["id"]))["status"] == "cancelled"
 
 
@@ -230,6 +237,7 @@ def test_control_boundaries(fleet):
     for asset in (
         "app.css",
         "app.js",
+        "queue.js",
         "common.js",
         "reports.js",
         "forms.js",

@@ -2,6 +2,15 @@
 
 These are observations from a single Apple silicon host, its virtual machines and isolated test profiles. Each test used synthetic projects. The release has no independent audit, native Windows desktop certification, real internet traversal test or multi-site availability guarantee.
 
+## Source checks after 0.5.2
+
+The [operator queue](operations.md#queue-status) and the additional test commands live on `main`. The published 0.5.2 downloads have their original interface.
+
+- All 167 tests passed with the five Python configurations listed below. The queue checks distinguish idle capacity, occupied workers, scoped offline targets, blocked models, paused tasks and independent step deadlines. The operator’s queue is unavailable through the phone API.
+- Chromium and WebKit exercised queue search, pagination, details and refresh on synthetic data. The test used English and Chinese, light and dark themes, and widths of 320, 390, 990 and 1360 pixels. All 24 views passed the selected automated accessibility checks and horizontal overflow checks.
+- A local comparison covered 140,000 generated combinations of permissions, capabilities, activity and worker selection. The only reason that changed was `busy` becoming `parallel_limit` when an eligible worker was idle and the concurrency setting blocked dispatch.
+- The [direct check](#android-direct-connection-on-loopback) passed immediately and after a 60-second delay with the Android transport in Chromium. The separate Android 15 lab build reached approval after a 58-second response delay and another eight seconds before phone confirmation.
+
 ## 0.5.2 preview
 
 The tests below used isolated profiles. The phone UI test and the two-router test are separate. Neither establishes connectivity on any particular carrier or company network.
@@ -10,6 +19,7 @@ The tests below used isolated profiles. The phone UI test and the two-router tes
 | --- | --- | --- |
 | Source | 159 tests passed on CPython 3.11.15, 3.12.13, 3.13.14 and 3.14.6 on Apple silicon, plus 3.12.13 under Rosetta. Go module verification, vet and the direct transport tests passed. | The wheel was installed in a separate environment. Its three-worker demo, lookup and recovery examples passed. |
 | Upgrade | A 0.5.1 test hub reopened on 0.5.2 with two existing workers. All 15 policies, including a zero queue deadline, worker identities, paused state and budget were retained. After resuming, all 32 queued lookups completed. | Temporary Mac profiles. No model calls. |
+| Offline worker | After a missed heartbeat and a forced hub restart, 32 lookups waited for one selected worker. One extra lookup hit its four-second deadline. The original worker completed the 32 remaining lookups once each. Separate tests covered a 0.3.1 worker returning on 0.3.1 and upgrading to 0.5.2 with the same profile. | Local Mac processes, including an Intel worker via Rosetta. The test restarts its own worker program. A powered-off computer must still come online. |
 | Permissions | Chromium and WebKit exercised 51-file grants, explicit permanent access, reset, revoke, a custom phone duration and explicit access until disconnect. New tasks inherited 73 seconds or no deadline. Explicit six-hour and zero overrides took precedence. | Mac release engine, synthetic inputs. Transport bounds remain independent. |
 | Android | The signed preview installed over 0.5.1 and launched with camera permission denied. All 14 unsigned APK entries matched an independent rebuild. A lab build exercised QR exchange, delayed phone confirmation, eight-digit approval, a single-file lookup, team dispatch, pause, resume, preview and revocation with Chromium and WebKit desktops. | Android 15 virtual device. The lab used a loopback alias, synthetic QR images, two scripted workers and six simulated model steps. No cellular network or physical camera. |
 | HTTPS | Both desktop browser engines completed phone browser and scoped team checks in English and Chinese. The team exercise left two proposals on the hub without applying them. | Loopback profiles and a test certificate. |
@@ -124,6 +134,8 @@ python tools/check_recovery.py --app /path/to/Loomfleet.app --rosetta --batch
 Use `--batch` with 0.3.1 or newer to issue four invitations together, expire one and verify the other three references after each task. Omit this option for the 0.3.0 app.
 
 The default run has 36 cycles. Each block of 36 forcibly restarts one worker before cycle 12 and the hub before cycle 24. Use `--cycles 120 --interval 60` to spread 120 tasks over about two hours. Each successful cycle prints a JSON line with elapsed seconds. The final line includes the median and 95th percentile. The measurements include polling, validation and any restart delays.
+
+From `main`, run `python tools/check_recovery.py --batch --cycles 1 --offline` for the separate offline check. It stops a test worker, waits for the hub to mark it offline, submits 33 lookups scoped to that worker and restarts the test hub. One lookup should expire and 32 should finish on the same worker when it returns. The timing summary excludes this extra check. To exercise a trusted extracted 0.5.2 Mac app, append `--app /path/to/Loomfleet.app`.
 
 ### Transport and browser checks
 

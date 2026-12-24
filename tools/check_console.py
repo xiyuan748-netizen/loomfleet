@@ -72,19 +72,21 @@ def test_hub(executable):
             else:
                 raise TimeoutError("No local worker")
 
-            def launch():
+            def control(op, **args):
                 with contextlib.closing(
                     http.client.HTTPConnection("127.0.0.1", ui, timeout=5)
                 ) as conn:
                     conn.request(
                         "POST",
                         "/control",
-                        b'{"op":"browser"}',
+                        json.dumps({"op": op, **args}).encode(),
                         {"Authorization": "Bearer " + token},
                     )
-                    return json.loads(conn.getresponse().read())["link"]
+                    response = conn.getresponse()
+                    assert response.status == 200
+                    return json.loads(response.read())
 
-            yield f"http://127.0.0.1:{ui}", launch
+            yield f"http://127.0.0.1:{ui}", control
         finally:
             if child.poll() is None:
                 child.terminate()
@@ -95,6 +97,30 @@ def test_hub(executable):
                     child.wait()
 
 
+def check_queue(page, control, locale):
+    control("pause")
+    long = control("start", goal="Open duration", mode="probe", queue_timeout=0)
+    short = control("start", goal="Sooner", mode="probe", queue_timeout=73)
+    assert control("queue")["reasons"] == {"fleet_paused": 2}
+    page.locator('#side [data-key="home"]').click()
+    page.locator(".queue-notice [data-key=queued]").click()
+    page.locator(".in-queue .queue-time").first.wait_for()
+    assert page.locator("#filter").input_value() == "queued"
+    rows = page.locator(".task-row")
+    assert rows.count() == 2 and rows.first.get_attribute("data-key") == short["id"]
+    assert rows.last.get_attribute("data-key") == long["id"]
+    description = "No queue deadline" if locale == "en" else "排队不限时"
+    assert description in rows.last.inner_text()
+    page.locator("#query").fill("duration")
+    rows.nth(1).wait_for(state="detached")
+    assert rows.first.get_attribute("data-key") == long["id"]
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    for row in (short, long):
+        control("cancel", id=row["id"])
+    assert control("queue")["queued_tasks"] == 0
+    control("pause")
+
+
 def check():
     parser = argparse.ArgumentParser()
     parser.add_argument("--binary", type=Path, help="Optional packaged CLI executable")
@@ -102,7 +128,7 @@ def check():
         "--chromium", type=Path, help="Use an existing Chromium installation"
     )
     args = parser.parse_args()
-    with test_hub(args.binary) as (base, launch), sync_playwright() as pw:
+    with test_hub(args.binary) as (base, control), sync_playwright() as pw:
         desktop = pw.chromium.launch(executable_path=args.chromium)
         try:
             problems = []
@@ -112,7 +138,7 @@ def check():
                 )
                 page.on("pageerror", lambda error: problems.append(str(error)))
                 page.set_default_timeout(15000)
-                page.goto(f"{base}/?{locale}#{launch()}")
+                page.goto(f"{base}/?{locale}#{control('browser')['link']}")
                 page.locator(".metrics").wait_for()
                 assert "#" not in page.url
                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
@@ -209,6 +235,8 @@ def check():
                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                 page.locator('#side [data-key="settings"]').click()
                 page.locator("#settings-form").wait_for()
+                if not args.binary or "queue" in control("board"):
+                    check_queue(page, control, locale)
                 page.close()
             assert not problems, "Browser logged a script error"
             print("Console passed for English desktop and Chinese mobile layouts.")

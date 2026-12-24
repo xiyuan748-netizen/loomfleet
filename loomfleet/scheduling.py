@@ -64,37 +64,70 @@ def reason(job, run, state, t, busy):
     if job["engine"] != "builtin" and state["cap"] == 0:
         return "daily_limit"
     allowed = run.get("workers") or state["nodes"]
-    pool = [
-        (k, n)
-        for k, n in state["nodes"].items()
-        if k in allowed and not n.get("revoked") and job["target"] in ("", k)
-    ]
-    if not pool:
+    target = job["target"]
+    if target != "":
+        allowed = (target,) if target in allowed else ()
+    # One idle match settles the question. Avoid building a list of every
+    # compatible worker for every queued step on each dashboard refresh.
+    found = online = enabled = occupied = over_budget = False
+    for uid in allowed:
+        node = state["nodes"].get(uid)
+        if not node or node.get("revoked"):
+            continue
+        found = True
+        if node["last"] <= t - ONLINE_FOR:
+            continue
+        online = True
+        if node.get("paused"):
+            continue
+        enabled = True
+        if not matches(job, run, uid, node, state):
+            if not over_budget and matches(job, run, uid, node):
+                over_budget = True
+            continue
+        if uid in busy:
+            occupied = True
+            continue
+        ceiling = state.get("limits", {}).get("parallel", 0)
+        if ceiling and len(busy) >= ceiling:
+            return "parallel_limit"
+        return "dispatching"
+    if not found:
         return "no_workers"
-    online = [(k, n) for k, n in pool if n["last"] > t - ONLINE_FOR]
     if not online:
         return "offline"
-    enabled = [(k, n) for k, n in online if not n.get("paused")]
     if not enabled:
         return "worker_paused"
-    compatible = [k for k, n in enabled if matches(job, run, k, n, state)]
-    if not compatible:
-        if any(matches(job, run, k, n) for k, n in enabled):
-            return "daily_limit"
-        if job["kind"] == "recipe":
-            return "missing_tool"
-        if job.get("skill"):
-            return "missing_skill"
-        return "missing_model"
-    ceiling = state.get("limits", {}).get("parallel", 0)
-    if (ceiling and len(busy) >= ceiling) or all(k in busy for k in compatible):
+    if occupied:
         return "busy"
-    return "dispatching"
+    if over_budget:
+        return "daily_limit"
+    if job["kind"] == "recipe":
+        return "missing_tool"
+    return "missing_skill" if job.get("skill") else "missing_model"
+
+
+def queue_detail(job, run, state, t, busy):
+    """Describe one waiting step for the local operator, without changing it."""
+    why = reason(job, run, state, t, busy)
+    if not why:
+        return None
+    since = job.get("queued", t)
+    timeout = run.get("queue_timeout", 86400)
+    workers = run.get("workers", ())
+    worker = job["target"] or (workers[0] if len(workers) == 1 else None)
+    return {
+        "reason": why,
+        "requirement": requirement(job, run),
+        "since": since,
+        "deadline": since + timeout if timeout else None,
+        "worker": worker,
+    }
 
 
 def public_job(job, run, state, t, busy):
     output = {k: v for k, v in job.items() if k not in ("lease", "uploaded", "advice")}
-    why = reason(job, run, state, t, busy)
-    if why:
-        output.update(reason=why, requirement=requirement(job, run))
+    detail = queue_detail(job, run, state, t, busy)
+    if detail:
+        output.update(detail)
     return output

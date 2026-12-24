@@ -220,6 +220,10 @@ export function queueMessage(j, cap) {
       "All eligible workers are occupied.",
       "匹配的设备正在执行其他任务。",
     ),
+    parallel_limit: t(
+      "The hub is at its concurrency limit. Waiting for a running step to finish.",
+      "总控已达并发上限，等待正在执行的步骤完成。",
+    ),
     dispatching: t(
       "Waiting for a worker to pick up this job.",
       "等待设备领取任务。",

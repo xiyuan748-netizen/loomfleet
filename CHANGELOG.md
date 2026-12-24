@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased · main
+
+- See [why a task is waiting](docs/operations.md#queue-status) and when its next step will time out. The local queue separates busy workers from a full concurrency limit. Use `loomfleet queue` for counts or `loomfleet history --filter queued` to find tasks by deadline.
+- Reproduce the [Android handshake](docs/verification.md#android-direct-connection-on-loopback) with a delayed response, one scoped lookup, a duplicate submission and revocation on loopback.
+
 ## 0.5.2 · 2026-12-24 · Preview
 
 - Keep connection checks available while the user returns the Android response. Show address discovery results for both endpoints and the handshake wait, with a separate confirmation on the phone.

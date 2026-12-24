@@ -118,6 +118,31 @@ A model task can use selected text or just a brief and shared project notes. `--
 
 Each queued step inherits the hub’s queue policy at submission, initially 24 hours. Set its default with `loomfleet limits --queue-seconds SECONDS`. Override one run with `--queue-timeout SECONDS`. Zero removes the deadline. A CLI `--wait` has its own timeout, 1,800 seconds by default. CLI exit 124 leaves the task active. Find the ID with `loomfleet history`, then use `loomfleet inspect RUN_ID` or `loomfleet cancel RUN_ID`. Use `loomfleet again RUN_ID` to submit a fresh run only when repeating the work is safe.
 
+## Queue status
+
+**Source checkout of `main` after the 0.5.2 preview.** On the hub, select **Overview → View queue** or **Task history → In queue**. The overview lists reasons by step. A task may have an active step and several waiting steps. It appears once in the queue. Select the task to inspect each step and its worker, if one was selected.
+
+```sh
+loomfleet queue
+loomfleet history --filter queued --limit 10
+loomfleet history --filter queued --q "orders"
+```
+
+The first command returns only counts and times, the concurrency setting and reason codes. It omits task names, IDs, device names, addresses, and project paths. `oldest_since` and `next_deadline` are Unix seconds. A null deadline means no queued step has a deadline. History contains local task details, including the oldest queued step for each task. It lists the earliest deadlines first, then tasks with no deadline. The phone has a separate, scoped view.
+
+| Reason | What to check |
+| --- | --- |
+| `offline` | A selected worker needs to reconnect. On that computer, reopen the existing worker profile and check the route to the hub. Other online computers can be outside the task’s selection. |
+| `busy` | Every eligible worker is occupied. Raising concurrency alone will not free a worker. |
+| `parallel_limit` | An eligible worker is idle and the hub has reached its concurrency setting. Wait for an active step, or review **Settings → Permissions & limits**. |
+| `daily_limit` | Model dispatch is paused or the applicable budget is exhausted. Check **Model steps today**. Built-in tools are exempt. |
+| `task_paused`, `fleet_paused`, `worker_paused` | Check the task, the hub queue, or the selected workers. Pausing does not stop the queue timer. |
+| `missing_model`, `missing_tool`, `missing_skill` | Check capabilities and permissions on the selected workers. Keep the selection as narrow as the task requires. |
+| `no_workers` | No enrolled worker remains in scope. Check for a removed device. |
+| `retry_delay`, `dispatching` | Waiting for the next attempt or for an eligible worker to poll. |
+
+Queue views never change the selection, retry a task, extend a deadline or grant permissions. A retry starts a new queue timer using the timeout saved with that task.
+
 ## Review and delivery
 
 The hub stages proposed changes by run. Check the evidence and `loomfleet diff RUN_ID` before using `loomfleet merge RUN_ID`. Existing text must match the version the proposal used. Changing the project, modifying files, or narrowing the file policy can prevent delivery. Use `loomfleet undo RUN_ID --confirm` only after review. Undo checks that the delivered bytes still match before reverting. Individual file replacements are atomic. An entire multi-file change can still be interrupted. Check the project and delivery history after a crash. Keep independent versioned backups.

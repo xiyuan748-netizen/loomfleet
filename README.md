@@ -72,6 +72,8 @@ On a fresh hub, compatible local Ollama workers can run without a daily limit. O
 
 ## From source
 
+The commands below install the 0.5.2 preview. To try the [queue view](docs/operations.md#queue-status) and the [Android transport test](docs/verification.md#android-direct-connection-on-loopback), use `--branch main` in the clone command.
+
 With Git and Python 3.11+ in an active virtual environment, run the following. The initial dependency install needs internet access.
 
 ```sh

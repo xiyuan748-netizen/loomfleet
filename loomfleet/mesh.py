@@ -463,14 +463,24 @@ def expire():
     day = time.strftime("%Y%m%d")
     if S["day"] != day:
         S.update(day=day, calls=0, local_calls=0, model_dispatches={})
-    for j in S["jobs"].active():
+    active = S["jobs"].active()
+    busy = None
+    for j in active:
         if j["status"] == "busy" and j["until"] < now():
             retry(j, "Worker lease expired")
         elif j["status"] == "queue":
             run = S["runs"][j["run"]]
             timeout = run.get("queue_timeout", 86400)
             if timeout and now() - j.setdefault("queued", now()) >= timeout:
-                why = scheduling.reason(j, run, S, now(), set())
+                t = now()
+                if busy is None:
+                    # Take one snapshot for the entire batch of expired steps.
+                    busy = {
+                        job["node"]
+                        for job in active
+                        if job["status"] == "busy" and job["until"] >= t
+                    }
+                why = scheduling.reason(j, run, S, t, busy)
                 j.update(
                     status="failed",
                     ended=now(),
@@ -946,11 +956,13 @@ def admin(a):
             port=PORT,
             code=network.hub_code((ROOT / "hub.pem").read_text()),
         )
-    if op in ("board", "browse_history", "sample", "grants", "preferences"):
+    if op in ("board", "queue", "browse_history", "sample", "grants", "preferences"):
         from . import console
 
         if op == "board":
             return console.board()
+        if op == "queue":
+            return console.queue_snapshot(now()).report
         if op == "browse_history":
             return console.history(a)
         if op == "sample":

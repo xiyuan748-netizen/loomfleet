@@ -21,11 +21,11 @@ import {
   notify,
   on,
   option,
-  reason,
   recipe,
   t,
   timestamp,
 } from "./common.js";
+import { queueLine, queueTime, taskError } from "./queue.js";
 const stat = (label, value, tone = "") =>
   `<div class="${tone}"><span>${h(label)}</span><b>${h(value)}</b></div>`;
 const sectionTitle = (label) => `<h3>${h(label)}</h3>`;
@@ -235,13 +235,14 @@ function timeline(r) {
      const label = [
        jobNames[job.kind] || job.kind,
        job.used,
-       job.node ? nodeName(job.node) : "",
+       job.node && !job.reason ? nodeName(job.node) : "",
      ]
        .filter(Boolean)
        .join(" · ");
-     const note = reason(job) || job.error;
+     const note = queueLine(job) || taskError(job.error);
      return `<li><div class="between"><b>${h(label)}</b>${chip(job)}</div>
  ${maybe(note, `<p>${h(note)}</p>`)}
+ ${job.reason ? `<small>${h(queueTime(job))}</small>` : ""}
  ${maybe(job.attempt > 1, `<small>${t("Attempt ", "第 ")}${job.attempt}${t("", " 次尝试")}</small>`)}</li>`;
    })
    .join("")}</ol></details>`;
@@ -326,7 +327,7 @@ function reportBody(r) {
   return `<div class="run-summary">
  <div class="between">${chip(r)}<code>${h(r.id)}</code></div>
  <h3>${h(goals(r))}</h3><p>${h([kind, timestamp(r.created), fmt(files.length) + t(files.length === 1 ? " file" : " files", " 个文件")].join(" · "))}</p>
- </div>${maybe(r.phone, hint(t("Sent from phone · ", "手机派发 · ") + r.phone))}${maybe(r.error, hint(r.error, "warn"))}
+ </div>${maybe(r.phone, hint(t("Sent from phone · ", "手机派发 · ") + r.phone))}${maybe(r.error, hint(taskError(r.error), "warn"))}
  ${maybe(r.status === "ready", hint(t("Review the diff before writing to your project.", "请先查看差异，确认后才会写入项目。")))}
  ${maybe(summary, `<section><h3>${t("Summary", "结论")}</h3><p class="prose">${h(summary)}</p></section>`)}
  ${
@@ -416,7 +417,14 @@ export async function refreshDetail(force = false) {
     r.status,
     r.held,
     r.error,
-    r.jobs.map((j) => [j.status, j.reason, j.node, j.attempt]),
+    r.jobs.map((j) => [
+      j.status,
+      j.reason,
+      j.worker,
+      j.deadline,
+      j.node,
+      j.attempt,
+    ]),
   ]);
   if (!force && version === stamp) return;
   version = ["done", "failed", "cancelled"].includes(r.status)
