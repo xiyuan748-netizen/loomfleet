@@ -33,6 +33,8 @@ Download the archive for your OS and extract the whole folder. These builds incl
 
 One worker gets a single JSON file. For larger teams, issue up to 64 files per batch. Each expires after 24 hours or first use. **Invite → Manage invitations** lets you expire one unused file if a handoff goes wrong. [Pairing and upgrades](docs/operations.md#pairing)
 
+Want to see agents pass work to each other first? [Try the offline team rehearsal](docs/verification.md#offline-team-rehearsal). Two scripted workers check an order, ask for help, submit files and catch a conflicting edit. It runs on one computer with no model account.
+
 The project computer hosts the queue and console. On a LAN, workers connect directly to it. Across networks you need a reachable address or your own signaling and forwarding setup. [Network options and limitations](docs/operations.md#networks)
 
 ## What can the team do?

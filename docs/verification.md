@@ -20,6 +20,16 @@ These are observations from a single Apple silicon host, its virtual machines an
 | Day change | Thirty reports and reviews used all 60 steps. File work completed, report 31 waited and then completed after the test day changed. A restart preserved 2 steps used and 58 remaining. | Process-specific time zone fixture. The system clock was unchanged. |
 | Optional transport | Both the three-worker RTC check and the forced forwarding check completed. | Local signaling and forwarding only. No claim of universal NAT traversal. |
 
+### Additional checks on the published 0.3.1 packages
+
+**Batch handoff and recovery.** The Mac CLI issued a ZIP with 64 single-use invitations. We expired one, checked that it could no longer pair, and issued one replacement. Sixty ARM64 and four Intel processes under Rosetta paired. Both before and after forcing the hub and one Intel worker to stop and restart, all 64 returned snapshot checks and individually targeted binary digests. We changed one byte of the 131,073-byte input between rounds. The hub kept all 64 invitation references and recorded 130 runs, 256 worker results and zero model steps. The processes shared one Mac.
+
+**Routed links.** Four isolated ARM64 Linux virtual machines ran a hub, two workers and a router. Each had a separate filesystem. Only the hub had the project. The hub and one worker ran the glibc archive on an IPv4 subnet. The musl worker reached the hub over two IPv6 subnets. The virtual network had no host bridge, NAT or public route. A separate test channel delivered individual invitations and synchronized the experiment. Loomfleet traffic used direct TLS.
+
+Both workers returned the expected CSV lookup and the digest of a 1,280,006-byte file. We removed the IPv6 route, waited for the worker to go offline, and pinned a lookup to it. That task stayed queued while the IPv4 worker finished a different lookup. When the route returned, the original worker completed its task. After a forced hub restart both workers returned the correct updated digest. This establishes direct routing under those conditions. It leaves public NAT traversal untested.
+
+**Agent handoff and workspace.** Two deterministic adapters in the same topology took different skills. The writer asked for help, used the analyst’s answer and submitted a note. The analyst submitted JSON. Both files passed review and a syntax check before a test operator merged and undid them. Six simulated model steps were recorded. Each worker then used its own MCP grant to stage a change from the same base. The hub rejected access outside the grant, reads after revocation and an overwrite of the newer file. Undo restored the original bytes. These checks exercised scheduling and delivery. They do not assess an LLM.
+
 ## 0.3.0 release checks
 
 | Area | Observed result | Scope |
@@ -58,6 +68,16 @@ python tools/check_limits.py
 loomfleet demo --workers 32 --rounds 3 --burst
 loomfleet demo --workers 64 --rounds 2 --burst
 ```
+
+### Offline team rehearsal
+
+The [team check](../tools/check_team.py) was added to `main` after the 0.3.1 tag. Run it from a trusted checkout of `main` with dependencies installed. It needs no model credentials and uses temporary profiles, loopback ports and a copy of the sample order table. A writer and an analyst use deterministic local adapters. They exchange a question, generate two files, review them, and run the syntax tool. The check applies and undoes the delivery only in the temporary project. It also tests MCP grants, revocation and conflicting proposals.
+
+```sh
+python tools/check_team.py
+```
+
+Look for order **1002** and a final `PASS`. To test a trusted 0.3.1 Mac app from the same checkout, use `python tools/check_team.py --app /path/to/Loomfleet.app`. The script has passed on Apple silicon with Python 3.11–3.14, Python 3.12 under Rosetta, the ARM64 Mac release, and an ARM64 Alpine guest. It reproduces the workflow locally. The routed virtual network was a separate lab test.
 
 ### Restart a test hub
 
