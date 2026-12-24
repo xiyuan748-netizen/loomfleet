@@ -33,17 +33,18 @@ const first = (xs) =>
   Array.isArray(xs) && xs.length
     ? xs.slice(0, 8).map(String).join(", ") + (xs.length > 8 ? " …" : "")
     : "—";
-function table(columns, rows) {
+function table(columns, rows, label = t("Results table", "结果表格")) {
   const output = rows
     .slice(0, 120)
     .map(
       (row) => `<tr>${row.map((cell) => `<td>${h(cell)}</td>`).join("")}</tr>`,
     )
     .join("");
-  return `<div class="report-table" tabindex="0" role="region" aria-label="${t("Results table", "结果表格")}"><table><thead><tr>${columns.map((c) => `<th scope="col">${h(c)}</th>`).join("")}</tr></thead><tbody>${output}</tbody></table></div>${maybe(rows.length > 120, `<small>${t("Showing 120 rows. Export for the complete report.", "仅显示前 120 条，导出文件可查看全部。")}</small>`)}`;
+  return `<div class="report-table" tabindex="0" role="region" aria-label="${h(label)}"><table><thead><tr>${columns.map((c) => `<th scope="col">${h(c)}</th>`).join("")}</tr></thead><tbody>${output}</tbody></table></div>${maybe(rows.length > 120, `<small>${t("Showing 120 rows. Export for the complete report.", "仅显示前 120 条，导出文件可查看全部。")}</small>`)}`;
 }
 function tableAudit(name, stats) {
   const caption = `<h4>${h(name)}</h4>`;
+  const label = t("Table check", "表格质检") + " · " + name;
   if (!stats.data) {
     const columns = [
       t("Sheet", "工作表"),
@@ -61,6 +62,7 @@ function tableAudit(name, stats) {
           fmt(s.populated_cells),
           fmt(s.formula_cells),
         ]),
+        label,
       )
     );
   }
@@ -82,7 +84,7 @@ function tableAudit(name, stats) {
  ${issues ? hint(t("Rows with a different column count · lines ", "与表头列数不一致的行号 ") + first(x.width_mismatch_lines_first_100), "warn") : ""}
  ${x.duplicates?.length ? hint(t("Duplicate column names — ", "重复列名 ") + first(x.duplicates), "warn") : ""}
  ${x.blank_headers?.length ? hint(t("Blank column names at ", "缺少列名的位置 ") + first(x.blank_headers), "warn") : ""}
- ${table(columns, rows)}<small>${t("Line numbers include the header. Quoted multiline rows use their final line.", "行号包含表头。跨行记录使用最后一行的行号。")}</small>`;
+ ${table(columns, rows, label)}<small>${t("Line numbers include the header. Quoted multiline rows use their final line.", "行号包含表头。跨行记录使用最后一行的行号。")}</small>`;
 }
 function structured(name, data) {
   const entries = Object.entries(data);
@@ -278,7 +280,11 @@ function checks(r) {
   const review = r.review;
   if (!rows.length && !review) return "";
   const tableContent = rows.length
-    ? table([t("Check", "检查项"), t("Result", "结果")], rows)
+    ? table(
+        [t("Check", "检查项"), t("Result", "结果")],
+        rows,
+        t("Verification", "验收依据"),
+      )
     : "";
   return (
     "<section>" +

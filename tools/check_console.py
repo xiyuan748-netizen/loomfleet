@@ -26,6 +26,7 @@ def test_hub(executable):
         (profile / "local").mkdir(parents=True)
         (profile / "local/tools.json").write_text('{"name":"Studio"}', encoding="utf-8")
         (project / "orders.csv").write_text("id,units\n1,4\n2,\n3\n", encoding="utf-8")
+        (project / "returns.csv").write_text("id,units\n2,1\n", encoding="utf-8")
         (project / ".loomignore").write_text("excluded.csv\n")
         (project / "excluded.csv").write_text("private\n")
         port, ui = ports(2)
@@ -116,6 +117,9 @@ def check():
                 assert "#" not in page.url
                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                 if locale == "en":
+                    page.locator(".budget").get_by_text(
+                        "Local Ollama is unlimited.", exact=False
+                    ).wait_for()
                     page.locator('[data-do="budget"]').click()
                     page.locator("#policy").select_option("unlimited")
                     assert page.locator("#cap").is_disabled()
@@ -140,15 +144,21 @@ def check():
                 page.locator('[data-key="table-audit"]').click()
                 page.locator('[data-do="pick-inputs"]').click()
                 page.locator("#files").wait_for()
-                assert page.locator("#files").inner_text() == "orders.csv"
-                page.locator("#files").get_by_text("orders.csv", exact=True).click()
+                assert page.locator("#files").inner_text().split() == [
+                    "orders.csv",
+                    "returns.csv",
+                ]
+                for name in ("orders.csv", "returns.csv"):
+                    page.locator("#files").get_by_text(name, exact=True).click()
                 page.locator("#use-files").click()
                 page.locator('button[form="task-form"]').click()
-                page.locator(".report-table").wait_for()
+                for name in ("orders.csv", "returns.csv"):
+                    page.get_by_role("region", name=name).wait_for()
                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                 with page.expect_download() as event:
                     page.locator("[data-do=download-output]").click()
                 data = json.loads(event.value.path().read_bytes())
+                assert data["returns.csv"]["data"]["rows"] == 1
                 assert data["orders.csv"]["data"]["width_mismatch_lines_first_100"] == [
                     4
                 ]

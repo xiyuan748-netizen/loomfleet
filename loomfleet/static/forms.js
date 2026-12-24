@@ -808,32 +808,33 @@ export function budgetCard(stats) {
   const unlimited = stats.mode === "unlimited",
     paused = stats.mode === "paused";
   const title = t("Model steps today", "今日模型步骤");
-  const number = stats.mode === "except_local" ? stats.counted : stats.total;
+  const localFree = stats.mode === "except_local";
+  const number = localFree ? stats.counted : stats.total;
+  const usage = localFree ? t("Counted ", "已计入 ") : t("Used ", "已用 ");
   const limit = unlimited
     ? t("Unlimited", "不限次数")
     : paused
       ? t("Paused", "已暂停")
       : t("Limit ", "上限 ") + fmt(stats.limit);
-  const details =
-    stats.mode === "except_local"
-      ? t(
-          `${fmt(stats.total)} total. ${fmt(stats.local_ollama)} local Ollama steps are exempt.`,
-          `全队共 ${fmt(stats.total)} 次，其中本地 Ollama ${fmt(stats.local_ollama)} 次不计入上限。`,
-        )
-      : paused
-        ? t("File tools can still run.", "本地文件工具仍可运行。")
-        : unlimited
-          ? t(
-              "No daily cap here. Providers may still limit usage.",
-              "总控不设日限额，服务商仍可能限流。",
-            )
-          : t(
-              "Includes planning, reviews and retries.",
-              "含规划、复核与重试，文件工具不计入。",
-            );
+  const details = localFree
+    ? t(
+        `Local Ollama is unlimited. ${fmt(stats.local_ollama)} of ${fmt(stats.total)} steps were local.`,
+        `本地 Ollama 不限次数。全队共 ${fmt(stats.total)} 步，其中本地 ${fmt(stats.local_ollama)} 步。`,
+      )
+    : paused
+      ? t("File tools can still run.", "本地文件工具仍可运行。")
+      : unlimited
+        ? t(
+            "No daily cap here. Providers may still limit usage.",
+            "总控不设日限额，服务商仍可能限流。",
+          )
+        : t(
+            "Includes planning, reviews and retries.",
+            "含规划、复核与重试，文件工具不计入。",
+          );
   return `<section class="card budget">
   <div class="card-head"><h2>${title}</h2>${button(t("Limits", "调整上限"), "budget", "settings", "ghost small")}</div>
-  <strong>${t("Used ", "已用 ")}${fmt(number)} <small>· ${limit}</small></strong>
+  <strong>${usage}${fmt(number)} <small>· ${limit}</small></strong>
   ${!unlimited && !paused ? `<progress aria-label="${title}" max="${stats.limit}" value="${Math.min(number, stats.limit)}"></progress>` : ""}
   <p>${details}</p></section>`;
 }
