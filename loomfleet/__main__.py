@@ -40,6 +40,7 @@ def cli(argv=None):
     sub = parser.add_subparsers(dest="cmd", required=True)
     for name in (
         "menu",
+        "open",
         "panel",
         "status",
         "health",
@@ -204,6 +205,10 @@ def cli(argv=None):
         os.environ["LOOM_HOME"] = str(args.home.expanduser().resolve())
     del args.home
     cmd = args.cmd
+    if cmd == "open":
+        from . import welcome
+
+        return welcome.run()
     if cmd == "menu":
         from . import menu
 

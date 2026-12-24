@@ -25,7 +25,7 @@ def ports(count):
     return result
 
 
-def demo(n=3, rtc=False, rounds=1, burst=False):
+def demo(n=3, rtc=False, rounds=1, burst=False, *, shutdown=None):
     if not (1 <= n <= 64 and 1 <= rounds <= 20):
         raise ValueError("Use 1–64 workers and 1–20 rounds.")
     if rtc:
@@ -82,6 +82,8 @@ def demo(n=3, rtc=False, rounds=1, burst=False):
         def wait(pred, timeout=60):
             end = time.monotonic() + timeout
             while time.monotonic() < end:
+                if shutdown is not None and shutdown.is_set():
+                    raise InterruptedError("Demo cancelled.")
                 try:
                     state = api("state")
                     if pred(state):

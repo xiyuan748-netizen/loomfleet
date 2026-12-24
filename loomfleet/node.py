@@ -381,16 +381,18 @@ def execute(j, call, tmp, stop):
     return (tmp / "answer").read_text(encoding="utf-8") if eng == "codex" else text
 
 
-def tick(c):
+def tick(c, progress=notify, shutdown=None):
     enroll(c)
     pending = folder() / "pending.json"
     if pending.exists():
         rpc(c, json.loads(pending.read_text(encoding="utf-8")))
         pending.unlink()
+    if shutdown is not None and shutdown.is_set():
+        return False
     job = rpc(c, dict(op="poll", info=info()))
     if not job:
         return False
-    notify("busy")
+    progress("busy")
     lease = dict(job=job["id"], lease=job["lease"])
     stop = threading.Event()
 
@@ -438,21 +440,24 @@ def loop():
         run_loop(settings())
 
 
-def run_loop(c):
+def run_loop(c, *, shutdown=None, progress=notify):
+    """Stop taking new work after shutdown. Finish returning a held lease first."""
+    if shutdown is None:
+        shutdown = threading.Event()
     consecutive = 0
     ready = False
-    notify("connecting")
-    while True:
+    progress("connecting")
+    while not shutdown.is_set():
         try:
-            worked = tick(c)
+            worked = tick(c, progress, shutdown)
             if worked or not ready:
-                notify("ready")
+                progress("ready")
                 ready = True
             if consecutive:
                 print("Worker reconnected.", file=sys.stderr, flush=True)
                 consecutive = 0
             if not worked:
-                time.sleep(2)
+                shutdown.wait(2)
         except Exception as e:
             if "ticket" in c and isinstance(e, ValueError):
                 raise ValueError(
@@ -461,7 +466,7 @@ def run_loop(c):
             consecutive += 1
             ready = False
             if consecutive == 1:
-                notify("reconnecting")
+                progress("reconnecting")
             delay = min(60, 2 ** min(consecutive, 6)) + random.random()
             if consecutive <= 3 or consecutive % 10 == 0:
                 print(
@@ -471,4 +476,4 @@ def run_loop(c):
                     file=sys.stderr,
                     flush=True,
                 )
-            time.sleep(delay)
+            shutdown.wait(delay)

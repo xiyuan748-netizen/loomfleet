@@ -29,19 +29,20 @@ Unpack the whole folder onto a local disk before running it.
 Windows   Double-click Start.cmd
 Linux     Run ./Start.sh in a terminal
 
-4    Try three local workers with temporary sample files. No account required.
-1    Start a hub. Use the console to download one invitation for each computer.
-2    Join on another computer using an invitation from a hub you trust.
-3    On a paired worker, choose this to reconnect after closing the window.
-5    Check this computer. Model access stays off until explicitly enabled.
+The launcher opens in your default browser. A terminal menu is also available.
+Try three local workers with temporary sample files. No account required.
+Start a hub. Use the console to download one invitation for each computer.
+Join on another computer using an invitation from a hub you trust.
+Open the launcher again to resume. Model access stays off until enabled.
 
 Keep the app running on each computer. Never post an invitation publicly.
 Keep the app, project, and private profile in separate directories.
 For the full CLI run loomfleet.cmd --help or ./loomfleet --help.
 
 请完整解压到本机磁盘。Windows 双击 Start.cmd，Linux 在终端运行 ./Start.sh。
-选 4 体验三个本机节点，不需要模型账号。选 1 启动总控，按电脑分别下载邀请。
-在其他电脑上选 2，导入可信总控的邀请。下次打开可选 3 恢复接单。
+图形界面在本机浏览器中打开。也可以使用终端菜单。
+可先体验三个本机节点，无需模型账号。启动总控后，按电脑分别下载邀请。
+在其他电脑上导入可信总控的邀请。下次打开自动恢复接单。
 各台电脑均需保持程序运行。请私下传递邀请，不要上传到公开网站。
 项目目录、程序目录和个人配置目录应各自独立。模型权限默认关闭。
 """
@@ -124,7 +125,7 @@ def setup_linux(archive, folder, cache):
     for path in runtime.rglob("__pycache__"):
         shutil.rmtree(path)
     runtime_notices(cache, folder / "THIRD_PARTY/python")
-    for name, args in (("loomfleet", '"$@"'), ("Start.sh", "menu")):
+    for name, args in (("loomfleet", '"$@"'), ("Start.sh", "open")):
         executable(
             folder / name,
             '#!/bin/sh\nset -eu\nbase=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)\n'
@@ -140,12 +141,12 @@ def setup_windows(archive, folder):
     (runtime / "python314._pth").write_bytes(
         b"python314.zip\r\n.\r\nLib/site-packages\r\nimport site\r\n"
     )
-    for name, args in (("loomfleet.cmd", "%*"), ("Start.cmd", "menu")):
+    for name, args in (("loomfleet.cmd", "%*"), ("Start.cmd", "open")):
         (folder / name).write_bytes(
             (
-                "@echo off\r\nsetlocal DisableDelayedExpansion\r\nchcp 65001 >nul\r\n"
+                "@echo off\r\nsetlocal DisableDelayedExpansion\r\n"
                 f'"%~dp0runtime\\python.exe" -I -B -X utf8 -m loomfleet {args}\r\n'
-                + ("if errorlevel 1 pause\r\n" if args == "menu" else "")
+                + ("if errorlevel 1 pause\r\n" if args == "open" else "")
                 + "exit /b %errorlevel%\r\n"
             ).encode("ascii")
         )

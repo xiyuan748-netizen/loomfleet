@@ -32,7 +32,7 @@ def launch():
             )
             (root / "installed-v1").touch()
         cmd = [str(python), "-m", "loomfleet"]
-    return subprocess.call(cmd + ["menu"])
+    return subprocess.call(cmd + ["open"])
 
 
 if __name__ == "__main__":

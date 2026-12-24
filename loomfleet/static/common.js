@@ -454,3 +454,34 @@ export const empty = (title, text, iconKey = "layers") =>
 export function displayError(el, error) {
   el.innerHTML = hint(error.message || t("Request failed", "请求失败"), "warn");
 }
+
+on("doctor", async () => {
+  const report = await api("doctor");
+  const labels = {
+    storage: t("Free space", "可用磁盘"),
+    private_directory: t("Profile", "配置目录"),
+    model_cli: t("Agents", "模型工具"),
+    ollama: "Ollama",
+    tools: t("Tools", "本地工具"),
+    interfaces: t("Network", "网络接口"),
+    worker_tls: t("Certificate", "证书"),
+    database: t("Database", "数据库"),
+    hub: t("Hub", "总控"),
+    identity: t("Worker identity", "设备身份"),
+    queue: t("Queue", "任务队列"),
+  };
+  const body = `<p>${h(report.os)} · ${h(report.arch)} · Python ${h(report.python)}</p>
+ <div class="diagnostics">${report.checks.map((item) => `<div>${boxIcon(item.status === "ok" ? "check" : item.status === "info" ? "info" : "alert", item.status === "ok" ? "green" : item.status === "info" ? "indigo" : "orange")}<div><b>${h(labels[item.check] || item.check)}</b><p>${h(item.detail)}</p></div></div>`).join("")}</div>`;
+  dialog(
+    t("Diagnostics", "诊断结果"),
+    body,
+    button(t("Export report", "导出报告"), "export-doctor", "download") +
+      button(t("Close", "关闭"), "close", "check", "primary"),
+  );
+  on("export-doctor", () =>
+    download(
+      "loomfleet-health.json",
+      new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }),
+    ),
+  );
+});
