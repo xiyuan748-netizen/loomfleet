@@ -231,11 +231,70 @@ function timeline(r) {
    })
    .join("")}</ol></details>`;
 }
+function checks(r) {
+  if (!["single", "team", "report"].includes(r.mode)) return "";
+  const evidence = r.evidence || {};
+  const source = evidence.source;
+  const rows = [];
+  if (source)
+    rows.push([
+      t("Quotation found in", "原文位置"),
+      source.path +
+        " · " +
+        t("line ", "第 ") +
+        source.line +
+        (source.line !== source.end_line ? "–" + source.end_line : "") +
+        t("", " 行"),
+    ]);
+  if (evidence.outputs)
+    rows.push([
+      t("Exact output list", "交付文件清单"),
+      r.expected_files.join(", "),
+    ]);
+  if (evidence.phrases)
+    rows.push([
+      t("Required phrases found", "已匹配短语"),
+      fmt(evidence.phrases),
+    ]);
+  if (
+    r.verify &&
+    r.jobs?.some((j) => j.kind === "recipe" && j.status === "done") &&
+    ["ready", "done"].includes(r.status)
+  )
+    rows.push([t("Tool completed", "完成工具检查"), recipe(r.verify)]);
+  const review = r.review;
+  if (!rows.length && !review) return "";
+  const tableContent = rows.length
+    ? table([t("Check", "检查项"), t("Result", "结果")], rows)
+    : "";
+  return (
+    "<section>" +
+    sectionTitle(t("Verification", "验收依据")) +
+    tableContent +
+    (review
+      ? "<h4>" +
+        t("Model review", "模型复核") +
+        '</h4><p class="prose">' +
+        h(review) +
+        "</p>"
+      : "") +
+    "<small>" +
+    t(
+      "A model review or an exact quotation cannot establish factual accuracy.",
+      "模型复核和原文匹配都无法保证结论正确。",
+    ) +
+    "</small></section>"
+  );
+}
 function reportBody(r) {
   const kind = r.mode === "recipe" ? recipe(r.recipe) : modes[r.mode];
   const showOutput =
     ["ready", "done"].includes(r.status) && r.artifacts?.length;
-  const showSummary = r.mode !== "recipe" && r.mode !== "probe" && r.summary;
+  const showSummary =
+    r.mode !== "recipe" &&
+    r.mode !== "probe" &&
+    r.summary &&
+    (r.mode === "report" || r.summary !== r.review);
   const summary =
     r.mode === "probe" && r.status === "done"
       ? t("Workers verified the same data — ", "已完成相同内容校验的设备数 ") +
@@ -260,6 +319,7 @@ function reportBody(r) {
  }
  ${maybe(r.mode === "recipe" && !showOutput && r.summary, `<p class="prose">${h(r.summary)}</p>`)}
  ${maybe(details.length, `<details><summary>${t("Worker notes", "设备交接说明")}</summary>${details.map((part) => `<h4>${h(nodeName(part.node))}</h4><p class="prose">${h(part.summary)}</p>`).join("")}</details>`)}
+ ${checks(r)}
  ${timeline(r)}
  ${maybe(files.length, `<details><summary>${t("Inputs", "输入文件")} · ${files.length}</summary><pre class="raw">${h(files.join("\n"))}</pre></details>`)}
  <div id="delta"></div>`;

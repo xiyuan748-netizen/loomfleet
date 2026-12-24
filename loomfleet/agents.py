@@ -155,6 +155,14 @@ def update(folder, changes):
             "ollama" not in result["allowed"] or result["model"],
             "Set a local Ollama model first.",
         )
+    if "ollama" in result["allowed"] and result["model"]:
+        from . import localmodel
+
+        m.check(
+            localmodel.local_tag(result["model"]),
+            "Only local Ollama models can be enabled.",
+        )
+        localmodel.endpoint()
     m.atomic(
         folder / "tools.json", json.dumps(config, ensure_ascii=False, indent=2) + "\n"
     )

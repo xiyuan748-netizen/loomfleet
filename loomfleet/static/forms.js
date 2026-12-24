@@ -156,7 +156,16 @@ export async function create(key = "") {
    `<select id="verify">${option("", t("No extra check", "不额外检查"))}${tools()
      .map((k) => option(k, recipe(k)))
      .join("")}</select>`,
- )}</div></div>
+ )}
+ ${field(t("Required output files", "指定交付文件"), "expected-files", '<textarea id="expected-files" rows="2" maxlength="7200" placeholder="report.md"></textarea>')}
+ <small>${t("One relative path per line. If set, the final delivery must contain exactly these files.", "每行一个相对路径。填写后，只接受这份清单上的全部文件。")}</small>
+ </div>
+ <div id="extract-area">
+ ${check("", t("Require an exact excerpt with a source line", "只接受能定位到原文行号的回答"), false, 'id="extract"')}
+ <small>${t("Checks the quotation. You still need to judge whether it answers your question.", "检查原文中是否有这段文字。含义是否正确仍需核对。")}</small></div>
+ ${field(t("Required text", "必须包含的文字"), "required-text", '<textarea id="required-text" rows="2" maxlength="10100"></textarea>')}
+ <small>${t("One phrase per line. Each must appear in the delivered text or report.", "每行一个短语。每个短语都必须在交付内容或报告中出现。")}</small>
+ </div>
  ${field(t("First assignment", "首个接单设备"), "target", `<select id="target">${option("", t("Any available worker", "自动选择设备"))}${nodeOptions()}</select>`)}
  <fieldset><legend>${t("Restrict every step to these workers", "将所有步骤限制在以下设备")}</legend>
  <div id="worker-pool" class="choices">${activeNodes()
@@ -206,6 +215,7 @@ export async function create(key = "") {
     $("#clone-area").hidden = !isTool;
     $("#agent-area").hidden = !isAI;
     $("#verify-area").hidden = !(mode === "team" || mode === "single");
+    $("#extract-area").hidden = mode !== "report";
     const next = isTool ? recipe(tool) : mode === "probe" ? modes.probe : "";
     if (!$("#goal").value || $("#goal").value === lastDefault)
       $("#goal").value = next;
@@ -310,8 +320,26 @@ export async function create(key = "") {
       payload.recipe = tool;
       payload.clone = full;
     }
-    if (!["recipe", "probe"].includes(mode))
+    if (!["recipe", "probe"].includes(mode)) {
       payload.engine = $("#engine").value;
+      const lines = (id) =>
+        $(id)
+          .value.split(/\r?\n/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+      payload.required_text = lines("#required-text");
+      if (mode !== "report") payload.expected_files = lines("#expected-files");
+      if (mode === "report" && $("#extract").checked) {
+        if (!input.length)
+          throw new Error(
+            t(
+              "Add a source file for exact extraction.",
+              "原文提取至少需要一个输入文件。",
+            ),
+          );
+        payload.extract = true;
+      }
+    }
     if (["team", "single"].includes(mode) && $("#verify").value)
       payload.verify = $("#verify").value;
     const out = await api("start", payload);

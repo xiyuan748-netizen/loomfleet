@@ -163,6 +163,27 @@ def cli(argv=None):
     a.add_argument("--engine", default="auto")
     a.add_argument("--recipe")
     a.add_argument("--verify")
+    a.add_argument(
+        "--deliver",
+        action="append",
+        default=[],
+        dest="expected_files",
+        metavar="PATH",
+        help="Require exactly these nonempty text outputs. Repeat for multiple files.",
+    )
+    a.add_argument(
+        "--contains",
+        action="append",
+        default=[],
+        dest="required_text",
+        metavar="TEXT",
+        help="Require this literal text in a delivered file or report. Repeat as needed.",
+    )
+    a.add_argument(
+        "--extract",
+        action="store_true",
+        help="For a report, require an exact excerpt from a selected file and cite the line.",
+    )
     a.add_argument("--clone", action="store_true")
     a.add_argument("--wait", action="store_true")
     for cmd in ("backup", "restore", "standby"):

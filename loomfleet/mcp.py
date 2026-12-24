@@ -33,6 +33,9 @@ ADMIN = {
             "mode": {"enum": ["team", "single", "report", "recipe", "probe"]},
             "recipe": STR,
             "verify": STR,
+            "expected_files": {"type": "array", "items": STR},
+            "required_text": {"type": "array", "items": STR},
+            "extract": {"type": "boolean"},
             "engine": STR,
             "target": STR,
             "workers": {"type": "array", "items": STR},
@@ -73,6 +76,8 @@ def valid(value, schema):
     if "enum" in schema:
         return value in schema["enum"]
     match schema["type"]:
+        case "boolean":
+            return type(value) is bool
         case "string":
             return isinstance(value, str)
         case "object":

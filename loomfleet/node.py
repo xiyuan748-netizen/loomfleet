@@ -356,7 +356,18 @@ def execute(j, call, tmp, stop):
             "text",
         ]
     elif eng == "ollama":
-        args = ["ollama", "run", tools["model"]]
+        from . import localmodel
+
+        return localmodel.infer(
+            tools["model"],
+            p,
+            j["kind"],
+            report=j.get("mode") == "report",
+            stop=stop,
+            outputs=j.get("expected_files")
+            if j.get("mode") == "single" or j["kind"] == "repair"
+            else None,
+        )
     else:
         args = tools["agents"][eng]
     text = run_process(args, tmp, p, stop)

@@ -40,6 +40,18 @@ def doctor():
             f"Detected {detected}. Enabled {active}. Login not checked. Model-free tools remain available.",
         )
         record("tools", "ok", ", ".join(info["recipes"]))
+        if "ollama" in status["active"]:
+            from . import localmodel
+
+            try:
+                localmodel.infer(status["model"])
+                record(
+                    "ollama",
+                    "ok",
+                    "Installed model metadata confirmed on this computer.",
+                )
+            except ValueError as error:
+                record("ollama", "warning", str(error))
     except (ValueError, KeyError, OSError, TypeError) as error:
         record("tools", "error", f"Check tools.json ({type(error).__name__}).")
     local = addresses()
