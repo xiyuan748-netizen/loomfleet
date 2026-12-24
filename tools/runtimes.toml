@@ -1,0 +1,36 @@
+# CPython embeddable ZIPs and python-build-standalone stripped builds.
+# See https://www.python.org/downloads/release/python-31411/
+# and https://github.com/astral-sh/python-build-standalone/releases/tag/20261215
+[notices]
+url = "https://codeload.github.com/astral-sh/python-build-standalone/tar.gz/refs/tags/20261215"
+sha256 = "05b0f102c23732e11ebeab2a65e5e16c378cd786eaf59c4337772ec15f023fb0"
+
+[builds.windows-x64]
+url = "https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip"
+sha256 = "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"
+platform = "x86_64-pc-windows-msvc"
+
+[builds.windows-arm64]
+url = "https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-arm64.zip"
+sha256 = "e3468b4af2bec7dd6390a271f347213b1a18658b0bf33a9d2b73554a2fba536e"
+platform = "aarch64-pc-windows-msvc"
+
+[builds.linux-arm64]
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz"
+sha256 = "0d5e1d3b73331d78d11d2d8653f20fb6efb1ac2fac62845cd7fdd87dc2da2758"
+platform = "aarch64-manylinux_2_28"
+
+[builds.linux-arm64-musl]
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-aarch64-unknown-linux-musl-install_only_stripped.tar.gz"
+sha256 = "a9c3edce9dbf8ebebabec2f3c4cae02953f2f4d85bb6d9ae1962bf614720a56e"
+platform = "aarch64-unknown-linux-musl"
+
+[builds.linux-x64]
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
+sha256 = "af8720bd1e0d71d84f3da6cbf0d8ac93fc1bc381e868f173c880a3f134bd0b19"
+platform = "x86_64-manylinux_2_28"
+
+[builds.linux-x64-musl]
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-x86_64-unknown-linux-musl-install_only_stripped.tar.gz"
+sha256 = "9e78ba6b59e5d13fc9055d96908a6c15611e414d89ef9513debc6e5e7159f8f4"
+platform = "x86_64-unknown-linux-musl"

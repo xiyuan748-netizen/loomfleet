@@ -7,19 +7,15 @@ import subprocess
 import sys
 from pathlib import Path
 
+from . import engine, node
 from . import mesh as m
-from . import node
 
 
 def configure(enable):
     base = node.folder()
     m.check((base / "node.json").exists(), "Pair this node first")
     label = "org.loomfleet.worker"
-    command = (
-        [sys.executable]
-        + ([] if getattr(sys, "frozen", False) else ["-m", "loomfleet"])
-        + ["worker"]
-    )
+    command = [*engine.command(), "worker"]
     env = dict(LOOM_HOME=str(m.ROOT), LOOM_NODE=str(base), PATH=os.environ["PATH"])
     if sys.platform == "darwin":
         p = Path.home() / "Library/LaunchAgents" / (label + ".plist")

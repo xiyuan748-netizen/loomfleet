@@ -6,12 +6,13 @@ import json
 import os
 import socket
 import subprocess
-import sys
 import tempfile
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+from . import engine
 
 
 def ports(count):
@@ -51,9 +52,7 @@ def demo(n=3, rtc=False, rounds=1, burst=False):
         if rtc:
             env.update(LOOM_SIGNAL=f"ws://127.0.0.1:{relay}", LOOM_RTC_ONLY="1")
         processes = []
-        cmd = [sys.executable] + (
-            [] if getattr(sys, "frozen", False) else ["-m", "loomfleet"]
-        )
+        cmd = engine.command()
 
         def spawn(*args, **extra):
             p = subprocess.Popen(cmd + list(args), env=dict(env, **extra))
