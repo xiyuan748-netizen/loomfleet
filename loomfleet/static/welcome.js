@@ -2,6 +2,7 @@ import {
   $,
   all,
   api,
+  agentFields,
   bindForm,
   boxIcon,
   button,
@@ -321,15 +322,12 @@ document.addEventListener("drop", (e) => {
 
 on("agents", async () => {
   const cfg = await api("agents");
-  const options = [...new Set([...cfg.detected, ...cfg.allowed])];
   const el = dialog(
     t("Worker settings", "执行端设置"),
     `<form id="permissions" class="stack">
   ${field(t("Device name", "设备名称"), "worker-name", `<input id="worker-name" maxlength="80" placeholder="${t("System name", "系统名称")}" value="${h(cfg.name)}">`, t("This name is visible to the hub.", "该名称将显示在总控上。"))}
   ${field(t("File cache (MiB)", "文件缓存（MiB）"), "cache", `<input type="number" min="0" max="65536" id="cache" value="${h(cfg.cache_mib)}" required>`, t("Set 0 for temporary copies on new file tasks.", "设为 0 后，新文件任务只使用临时副本。"))}
-  ${options.length ? `<fieldset><legend>${t("Allow model access", "允许模型调用")}</legend><div class="choices">${options.map((name) => `<label class="check"><input type="checkbox" name="allow" value="${h(name)}" ${cfg.allowed.includes(name) ? "checked" : ""}>${h(name)}</label>`).join("")}</div></fieldset>` : hint(t("No model adapters detected. Built-in tools remain available.", "未检测到模型适配器，仍可使用内置工具。"))}
-  ${maybe(options.includes("ollama"), field(t("Installed Ollama model", "本机已安装的 Ollama 模型"), "model", `<input id="model" maxlength="160" value="${h(cfg.model)}">`))}
-  ${maybe(options.length, hint(t("Model providers may receive selected data and charge your account. Only enable trusted adapters.", "模型服务商可能收到所选数据并产生费用。请只开启可信适配器。"), "warn"))}
+ ${agentFields(cfg)}
   </form>`,
     button(t("Cancel", "取消"), "close") +
       submit(t("Save settings", "保存设置"), "permissions"),
@@ -352,9 +350,9 @@ on("agents", async () => {
       return;
     await api("save", {
       allow,
-      name: $("#worker-name").value.trim() || undefined,
+      name: $("#worker-name").value.trim(),
       cache_mib: Number($("#cache").value),
-      model: $("#model")?.value.trim() || undefined,
+      model: $("#ollama")?.value.trim() || undefined,
     });
     el.close();
     notify(t("Settings saved.", "已保存设置。"));

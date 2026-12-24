@@ -1,5 +1,6 @@
 """An offline, loopback-only Ollama test double. Requests never leave this host."""
 
+import asyncio
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -21,6 +22,10 @@ def ollama(monkeypatch):
         def log_message(self, *args):
             pass
 
+        def do_GET(self):
+            calls.append((self.path, None))
+            self.reply()
+
         def do_POST(self):
             calls.append(
                 (
@@ -28,6 +33,9 @@ def ollama(monkeypatch):
                     json.loads(self.rfile.read(int(self.headers["Content-Length"]))),
                 )
             )
+            self.reply()
+
+        def reply(self):
             code, body = replies.pop(0)
             self.send_response(code)
             if code == 307:
@@ -59,6 +67,43 @@ def test_local_schema_and_no_proxy(ollama, monkeypatch):
     assert request["format"]["properties"]["edits"]["additionalProperties"] is False
     assert request["stream"] is request["truncate"] is False
     assert "tools" not in request
+
+
+def test_list_on_request_filters_cloud_models(ollama):
+    calls, replies = ollama
+    replies[:] = [
+        (
+            200,
+            dict(
+                models=[
+                    {"name": "test:t1"},
+                    {"name": "other:cloud"},
+                    {"name": "bad", "remote_host": "host"},
+                    {"name": "bad2", "remote_model": "cloud"},
+                    None,
+                    {},
+                    {"name": "model<script>"},
+                    {"name": "test:t1"},
+                ]
+            ),
+        )
+    ]
+    assert asyncio.run(localmodel.available()) == {"models": ["test:t1"]}
+    assert calls == [("/api/tags", None)]
+
+
+def test_model_choice_does_not_enable_access_without_consent(hub, monkeypatch):
+    from loomfleet import agents, node
+
+    monkeypatch.setattr(agents, "installed", lambda name: False)
+    monkeypatch.delenv("OLLAMA_HOST", raising=False)
+    cfg = agents.update(node.folder(), {"model": "test:local"})
+    assert not cfg["active"] and not cfg["allowed"]
+    assert "ollama" in cfg["detected"]
+    cfg = agents.update(node.folder(), {"allow": ["ollama"]})
+    assert cfg["active"] == ["ollama"]
+    cfg = agents.update(node.folder(), {"allow": [], "model": "test:v2"})
+    assert not cfg["active"]
 
 
 @pytest.mark.parametrize(

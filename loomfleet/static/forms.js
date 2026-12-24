@@ -3,6 +3,7 @@ import {
   all,
   activeNodes,
   api,
+  agentFields,
   bindForm,
   boxIcon,
   button,
@@ -649,7 +650,6 @@ export async function preferences(title) {
     api("agents"),
   ]);
   const b = ctx.board;
-  const agentOptions = [...new Set([...agents.detected, ...agents.allowed])];
   const markup = `${title(t("Settings", "设置"), t("Control your project, routing and local permissions.", "管理项目、派单规则和本机权限。"), button(b.paused ? t("Resume queue", "恢复派单") : t("Pause queue", "暂停派单"), "pause", b.paused ? "run" : "pause"))}
  <div class="split settings-grid"><div class="stack">
  <form id="settings-form" class="card padded form">
@@ -666,9 +666,7 @@ export async function preferences(title) {
  <form id="agent-form" class="card padded form">
  <h2>${t("Agents on this computer", "本机 Agent")}</h2>
  ${field(t("Display name", "显示名称"), "agent-name", `<input id="agent-name" maxlength="80" value="${h(agents.name || b.nodes[b.local].name)}">`)}
- ${agentOptions.length ? `<fieldset><legend>${t("Allowed adapters", "允许调用的适配器")}</legend><div class="choices">${agentOptions.map((k) => check(k, k, agents.allowed.includes(k), 'name="allow"')).join("")}</div></fieldset>` : hint(t("No model CLI detected. Local tools still work.", "没有检测到模型命令行工具，仍可使用本地工具。"))}
- ${maybe(agentOptions.includes("ollama"), field(t("Installed Ollama model", "已安装的 Ollama 模型"), "ollama", `<input id="ollama" value="${h(agents.model)}" placeholder="model:tag">`))}
- ${hint(t("Enabling an adapter may send project data to its provider and use a paid account. Detection does not check login.", "启用后可能向服务提供商发送项目数据并消耗付费账户额度。检测工具不会检查登录状态。"), "warn")}
+ ${agentFields(agents)}
  <div class="actions">${submit(t("Save permissions", "保存权限"), "agent-form")}</div></form>
  </div>
  <div class="stack">

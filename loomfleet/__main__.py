@@ -106,6 +106,7 @@ def cli(argv=None):
         help="Remote block cache budget in MiB. Use 0 for temporary-only storage.",
     )
     prefs.add_argument("--model", help="Installed Ollama model")
+    sub.add_parser("local-models", help="List model names from the local Ollama API")
     undo = sub.add_parser("undo", help="Restore the pre-delivery files if unchanged")
     undo.add_argument("id")
     undo.add_argument("--confirm", action="store_true", required=True)
@@ -223,6 +224,13 @@ def cli(argv=None):
     from . import lifecycle, node
     from . import mesh as m
 
+    if cmd == "local-models":
+        import asyncio
+
+        from .localmodel import available
+
+        print(m.dump(asyncio.run(available())))
+        return 0
     if cmd == "identity":
         print(m.dump(lifecycle.identity()))
         return 0

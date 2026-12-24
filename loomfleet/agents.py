@@ -15,6 +15,7 @@ from . import mesh as m
 from .workspace import names
 
 STANDARD = ("codex", "claude", "ollama")
+MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,159}")
 
 
 def valid_command(argv):
@@ -61,8 +62,7 @@ def validate(config):
     model = config.get("model")
     if model is not None:
         m.check(
-            isinstance(model, str)
-            and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,159}", model),
+            isinstance(model, str) and MODEL_NAME.fullmatch(model),
             "Invalid Ollama model name.",
         )
     if "name" in config:
@@ -111,6 +111,9 @@ def installed(cmd):
 def inventory(config):
     custom = config.get("agents", {})
     detected = [k for k in STANDARD if installed(k)]
+    if config.get("model") and "ollama" not in detected:
+        # Ollama uses only the loopback API and may run without a CLI on PATH.
+        detected.append("ollama")
     detected.extend(k for k, cmd in custom.items() if installed(cmd[0]))
     # A manually configured adapter or local model was already an explicit choice in 0.2.
     previous = [*custom] + (["ollama"] if config.get("model") else [])
@@ -134,8 +137,12 @@ def update(folder, changes):
     if changes.get("cache_mib") is not None:
         config["cache_mib"] = changes["cache_mib"]
     if changes.get("name") is not None:
-        config["name"] = changes["name"]
+        if changes["name"] == "":
+            config.pop("name", None)
+        else:
+            config["name"] = changes["name"]
     if changes.get("model") is not None:
+        config.setdefault("enabled_agents", inventory(config)["allowed"])
         config["model"] = changes["model"]
     if changes.get("allow") is not None:
         requested = changes["allow"]

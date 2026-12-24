@@ -358,7 +358,7 @@ def execute(j, call, tmp, stop):
         p = tools["skills"][j["skill"]] + "\n" + p
     if eng == "codex":
         args = [
-            "codex",
+            shutil.which("codex") or "codex",
             "exec",
             "--disable",
             "shell_tool",
@@ -377,7 +377,7 @@ def execute(j, call, tmp, stop):
         ]
     elif eng == "claude":
         args = [
-            "claude",
+            shutil.which("claude") or "claude",
             "-p",
             "--tools",
             "",

@@ -485,3 +485,56 @@ on("doctor", async () => {
     ),
   );
 });
+
+export function agentFields(config) {
+  const options = [
+    ...new Set([...config.detected, ...config.allowed, "ollama"]),
+  ];
+  const label = (key) =>
+    key === "ollama" ? t("Ollama · local", "Ollama · 本机") : key;
+  return `<fieldset><legend>${t("Allow model access", "允许模型调用")}</legend>
+    <div class="choices">${options.map((key) => `<label class="check"><input type="checkbox" name="allow" value="${h(key)}" ${config.allowed.includes(key) ? "checked" : ""}>${h(label(key))}</label>`).join("")}</div>
+    <div class="model-picker">${field(t("Installed Ollama model", "本机已安装的 Ollama 模型"), "ollama", `<input id="ollama" maxlength="160" value="${h(config.model)}" placeholder="model:tag">`)}
+    ${button(t("Find models", "查看本机模型"), "local-models", "search")}</div>
+    </fieldset>
+    ${hint(t("Enable only trusted adapters. Providers may receive selected data and charge your account. Login is not checked.", "只启用可信适配器。服务商可能收到所选数据并产生费用。检测工具不会检查登录状态。"), "warn")}`;
+}
+
+on("local-models", async () => {
+  let info;
+  try {
+    info = await api("local_models");
+  } catch (error) {
+    throw new Error(
+      t(
+        "Open Ollama on this computer, then try again.",
+        "请在本机启动 Ollama，再重试。",
+      ) +
+        " " +
+        error.message,
+    );
+  }
+  if (!info.models.length)
+    throw new Error(
+      t(
+        "No local models found. Install a local model in Ollama first.",
+        "未找到已安装的本地模型，请先在 Ollama 中安装。",
+      ),
+    );
+  const picker = dialog(
+    t("Choose an installed model", "选择本地模型"),
+    `<div class="stack">
+  <p>${t("This list comes from Ollama on this computer. To use a model, enable the Ollama checkbox and save.", "列表来自此电脑上的 Ollama。要实际调用模型，还需勾选 Ollama 并保存。")}</p>
+  ${field(t("Model", "模型"), "model-choice", `<select id="model-choice">${info.models.map((k) => option(k, k, k === $("#ollama").value)).join("")}</select>`)}
+  </div>`,
+    button(t("Cancel", "取消"), "close") +
+      button(t("Select", "选择"), "set-model", "check", "primary"),
+    "overlay",
+    "narrow",
+  );
+  on("set-model", () => {
+    $("#ollama").value = $("#model-choice").value;
+    picker.close();
+    $("#ollama").focus();
+  });
+});

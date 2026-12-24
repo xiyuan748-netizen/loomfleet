@@ -1835,3 +1835,16 @@ details[open] {
     background: white;
   }
 }
+
+.model-picker {
+  display: grid;
+  margin-top: 14px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+}
+@media (max-width: 520px) {
+  .model-picker {
+    grid-template-columns: 1fr;
+  }
+}

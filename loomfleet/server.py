@@ -195,6 +195,10 @@ def application(local):
                 async with asyncio.timeout(15):
                     raw = await req.read()
                 data = decode(raw)
+                if local and data["op"] == "local_models":
+                    from .localmodel import available
+
+                    return response(await available())
                 if local and data["op"] == "browser":
                     if not sessions.operator(key):
                         return response({"error": "Use the local launcher."}, 403)

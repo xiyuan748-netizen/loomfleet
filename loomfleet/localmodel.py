@@ -131,7 +131,8 @@ def schema(kind, report=False, outputs=None):
 
 async def request(session, url, data, timeout):
     maximum = 16 * 1024 * 1024
-    async with session.post(
+    async with session.request(
+        "GET" if data is None else "POST",
         url,
         json=data,
         allow_redirects=False,
@@ -157,6 +158,31 @@ async def request(session, url, data, timeout):
         if answer.get("remote_host") or answer.get("remote_model"):
             raise ValueError("Choose a local model. Remote Ollama models are disabled.")
         return answer
+
+
+async def available():
+    from .agents import MODEL_NAME
+
+    try:
+        async with aiohttp.ClientSession(trust_env=False) as session:
+            result = await request(session, endpoint() + "/api/tags", None, 5)
+    except (aiohttp.ClientError, OSError) as error:
+        raise ValueError("Start Ollama on this computer and try again.") from error
+    entries = result.get("models")
+    if not isinstance(entries, list):
+        raise ValueError("Could not read the local model list.")
+    models = set()
+    for record in entries:
+        if (
+            not isinstance(record, dict)
+            or record.get("remote_host")
+            or record.get("remote_model")
+        ):
+            continue
+        name = record.get("name")
+        if isinstance(name, str) and MODEL_NAME.fullmatch(name) and local_tag(name):
+            models.add(name)
+    return dict(models=sorted(models)[:500])
 
 
 def canonical(content):

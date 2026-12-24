@@ -124,10 +124,30 @@ struct SettingsView: View {
   @ObservedObject var app: Controller
   @State var choices: Inventory
   @State var temporary: Bool
+  @State private var modelOptions: [String] = []
+  @State private var listing = false
+  private struct Models: Decodable { let models: [String] }
+  private func refreshModels() {
+    listing = true
+    Engine.capture(["local-models"]) { result in
+      listing = false
+      guard result.ok, let list = result.decode(Models.self) else {
+        app.problem = t("Open Ollama on this Mac and try again.", "请在此 Mac 上启动 Ollama 后重试。")
+        return
+      }
+      modelOptions = list.models
+      if modelOptions.isEmpty {
+        app.problem = t(
+          "No local models found. Install a model in Ollama first.", "没有找到本地模型。请先在 Ollama 中安装模型。")
+      }
+    }
+  }
 
   init(app: Controller, choices: Inventory) {
     self.app = app
-    _choices = State(initialValue: choices)
+    var inventory = choices
+    if !inventory.detected.contains("ollama") { inventory.detected.append("ollama") }
+    _choices = State(initialValue: inventory)
     _temporary = State(initialValue: choices.cache_mib == 0)
   }
 
@@ -152,7 +172,7 @@ struct SettingsView: View {
           VStack(alignment: .leading, spacing: 10) {
             ForEach(choices.detected, id: \.self) { name in
               Toggle(
-                name,
+                name == "ollama" ? t("Ollama · local", "Ollama · 本机") : name,
                 isOn: Binding(
                   get: { choices.allowed.contains(name) },
                   set: { on in
@@ -160,7 +180,20 @@ struct SettingsView: View {
                     if on { choices.allowed.append(name) }
                   }))
               if name == "ollama" && choices.allowed.contains(name) {
-                TextField(t("Installed Ollama model", "已安装的 Ollama 模型"), text: $choices.model)
+                HStack {
+                  TextField(t("Installed Ollama model", "已安装的 Ollama 模型"), text: $choices.model)
+                  if modelOptions.isEmpty {
+                    Button(t("Find models", "查看本机模型"), action: refreshModels).disabled(listing)
+                  } else {
+                    Menu(t("Select", "选择")) {
+                      ForEach(modelOptions, id: \.self) { model in
+                        Button(model) { choices.model = model }
+                      }
+                      Divider()
+                      Button(t("Refresh", "刷新"), action: refreshModels)
+                    }.fixedSize()
+                  }
+                }
               }
             }
           }.frame(maxWidth: .infinity, alignment: .leading)

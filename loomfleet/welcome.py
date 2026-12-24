@@ -127,6 +127,10 @@ class Launcher:
             return {"ok": True}
         if op == "doctor":
             return await asyncio.to_thread(diagnostics.doctor)
+        if op == "local_models":
+            from .localmodel import available
+
+            return await available()
         profile = lifecycle.identity()
         role = profile["role"]
         if op == "agents":

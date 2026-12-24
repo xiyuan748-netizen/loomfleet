@@ -11,6 +11,37 @@ struct CommandResult {
 }
 
 enum Engine {
+  // Finder applications don't inherit the interactive shell's PATH.
+  // Read only known installation directories. Never source shell startup files.
+  static func searchPath(_ system: String, home: URL) -> String {
+    let fs = FileManager.default
+    var directories = system.split(separator: ":").map(String.init).filter { $0.hasPrefix("/") }
+    directories += ["/opt/homebrew/bin", "/usr/local/bin"]
+    for bin in [".local/bin", ".volta/bin", ".npm-global/bin", ".bun/bin"] {
+      directories.append(home.appendingPathComponent(bin).path)
+    }
+    for (relative, prefix) in [(".local/share", "node-v"), (".nvm/versions/node", "v")] {
+      let root = home.appendingPathComponent(relative)
+      let listing = (try? fs.contentsOfDirectory(atPath: root.path)) ?? []
+      for item in listing.sorted(by: { $0.compare($1, options: .numeric) == .orderedDescending }) {
+        let version = item.dropFirst(prefix.count)
+        guard item.hasPrefix(prefix), !version.isEmpty,
+          version.utf8.allSatisfy({ $0 == 46 || (48...57).contains($0) })
+        else { continue }
+        let path = root.appendingPathComponent(item + "/bin")
+        if fs.isExecutableFile(atPath: path.appendingPathComponent("node").path) {
+          directories.append(path.path)
+        }
+      }
+    }
+    directories += [
+      "/Applications/Codex.app/Contents/Resources", "/Applications/Ollama.app/Contents/Resources",
+    ]
+    var seen = Set<String>()
+    return directories.filter { !$0.contains(":") && seen.insert($0).inserted }.joined(
+      separator: ":")
+  }
+
   static var path: URL {
     #if arch(x86_64)
       let arch = "x86_64"
@@ -34,12 +65,7 @@ enum Engine {
     process.arguments = arguments
     var env = ProcessInfo.processInfo.environment
     let system = env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
-    let user = FileManager.default.homeDirectoryForCurrentUser.path
-    env["PATH"] = [
-      system, "/opt/homebrew/bin", "/usr/local/bin",
-      "\(user)/.local/bin", "/Applications/Codex.app/Contents/Resources",
-    ]
-    .joined(separator: ":")
+    env["PATH"] = searchPath(system, home: FileManager.default.homeDirectoryForCurrentUser)
     env["LOOM_EVENTS"] = "1"
     process.environment = env
     process.standardInput = FileHandle.nullDevice

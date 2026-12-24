@@ -241,7 +241,7 @@ final class Controller: ObservableObject {
 
   func save(_ choices: Inventory, model: String, name: String, cache: Int) {
     var args = ["agents", "--cache-mib", String(cache)]
-    if !name.isEmpty { args += ["--name", name] }
+    args += ["--name", name.trimmingCharacters(in: .whitespacesAndNewlines)]
     if choices.allowed.contains("ollama") { args += ["--model", model] }
     args += choices.allowed.isEmpty ? ["--disable-all"] : ["--allow"] + choices.allowed
     pending = true

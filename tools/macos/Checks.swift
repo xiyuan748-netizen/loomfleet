@@ -33,6 +33,19 @@
       try! image.representation(using: .png, properties: [:])!.write(
         to: URL(fileURLWithPath: args[0]).appendingPathComponent(name + ".png"))
     }
+    let scratch = URL(fileURLWithPath: args[0]).appendingPathComponent("path-test")
+    let fs = FileManager.default
+    for version in ["node-v9", "node-v22.1.0", "node-v23-local"] {
+      let bin = scratch.appendingPathComponent(".local/share/\(version)/bin")
+      try! fs.createDirectory(at: bin, withIntermediateDirectories: true)
+      try! fs.createSymbolicLink(
+        at: bin.appendingPathComponent("node"),
+        withDestinationURL: URL(fileURLWithPath: "/usr/bin/true"))
+    }
+    let paths = Engine.searchPath(".:/usr/bin:/usr/bin", home: scratch)
+    precondition(!paths.contains("v23-local") && paths.hasPrefix("/usr/bin:/opt/homebrew/bin"))
+    precondition(paths.range(of: "node-v22")!.lowerBound < paths.range(of: "node-v9")!.lowerBound)
+    try! fs.removeItem(at: scratch)
     controller.refresh()
     wait { controller.phase == .idle }
     if args.count > 1 && args[1] == "worker" {
