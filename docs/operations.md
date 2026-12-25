@@ -69,7 +69,7 @@ On `main` the status and version filters work together. **Version not reported**
 
 Finish queued work, back up the project and profile, then quit the old program. If a login entry launches the old worker, remove it before changing installation paths. Reopen 0.5.2 with the same profile, project, address and ports. There is no import step for this update. Never start both copies with the same identity. Verify the device list, history and model policy. Older outstanding invitations remain usable until first use, expiry or cancellation. They have no searchable reference.
 
-The hub can be upgraded first. The same profile-based approach applies to 0.3.1, 0.4.x and earlier 0.5 builds. Update workers individually for current limits and Mac display controls. Pair phones again after restarting. Reopen paired workers with their existing profiles and use **Check connections**. Recreate login entries as needed.
+The hub can be upgraded first. The same profile-based approach applies to 0.3.1, 0.4.x and earlier 0.5 builds. Update workers individually for current limits and Mac display controls. Pair temporary phones again after restarting. From 0.5.7, a trusted Android phone reconnects to its original hub profile and project. Reopen paired workers with their existing profiles and use **Check connections**. Recreate login entries as needed.
 
 ## Upgrade from 0.2
 
@@ -185,7 +185,7 @@ By default, the hub stages changes for inspection. To delegate delivery, select 
 | New work with autonomy enabled | How it finishes |
 | --- | --- |
 | Single assignment or team | A review step checks the proposed files. The hub applies approved changes after required checks succeed. |
-| Phone assignment | Pair with model permission while the policy is active. A matching client can then send each task in one tap. A change to the original phone inputs stops delivery. |
+| Phone assignment | Choose workers and files. The desktop owner must separately select **Allow Agent tasks** and **Allow automatic delivery for this phone** during pairing. Revoked or expired sessions cannot auto-apply pending changes. |
 | MCP patch | The hub queues an Agent review within the hub and original worker pool, runs the grant's configured test and checks that the grant still covers the files. Existing grants can submit new patches. |
 | Reports, probes and read-only tools | Results appear in history without changing project files. |
 
@@ -213,7 +213,7 @@ loomfleet limits --grant-hours 168 --files 200 --file-bytes 524288 --total-bytes
 loomfleet limits --help
 ```
 
-Zero disables that policy ceiling, except worker invitations require at least one hour. `--grant-hours 0` allows explicit `loomfleet grant WORKER_ID --files README.md --permanent`. Omitting the duration still gives one hour. A permanent grant survives restart and ends on revocation, worker removal or project change. Increasing file limits does not expand an existing grant. Recreate the grant if necessary. A zero phone maximum allows sessions until disconnect, project change, revocation or hub restart. Browser session cookies can outlive a tab. Explicitly disconnect to revoke.
+Zero disables that policy ceiling, except worker invitations require at least one hour. `--grant-hours 0` allows explicit `loomfleet grant WORKER_ID --files README.md --permanent`. Omitting the duration still gives one hour. A permanent grant survives restart and ends on revocation, worker removal or project change. Increasing file limits does not expand an existing grant. Recreate the grant if necessary. A zero phone maximum allows a temporary session until disconnect, project change, revocation or hub restart. On the encrypted relay, a trusted phone requires a separate explicit approval and keeps that scope across hub restarts. Browser session cookies can outlive a tab. Explicitly disconnect to revoke.
 
 Worker count includes the controller. Reducing device caps does not remove existing devices. Parallelism caps simultaneous steps across the fleet. Each worker still takes one step at a time. Queue changes affect new tasks. `--queue-timeout 0` disables the queue deadline for a single run. Adjust local execution with `loomfleet agents --agent-seconds 720 --max-input-mib 8192` on each worker. Zero Agent seconds removes the local deadline and can increase costs. The separate model budget counts dispatches, not currency.
 
@@ -319,7 +319,7 @@ The default remote block cache budget is 512 MiB. On a worker, use `loomfleet ag
 
 [Android and browser guide](phone.md) · [中文说明](phone.zh-CN.md)
 
-The hub authorizes one Android WebRTC peer or a set of HTTPS browser sessions. WebRTC on Android uses an offline invitation and a response. It is separate from the optional worker signaling service below. The desktop approves each phone with an eight-digit code. Phone requests keep the worker and input scope, disable automatic changes, and check permissions on every action. Review model use separately from permission to see and control existing project tasks.
+The hub supports one [trusted Android phone](phone.md#trusted-android-phones-in-058) using the encrypted relay, one temporary WebRTC peer or a set of HTTPS browser sessions. WebRTC on Android uses an offline invitation and a response. It is separate from the optional worker signaling service below. The desktop approves each phone with an eight-digit code. Phone requests keep the worker and input scope, disable automatic changes, and check permissions on every action. Review model use separately from permission to see and control existing project tasks.
 
 On macOS, each running hub or worker requests that the system and display stay awake. `loomfleet awake` reports the local preference. Change it with `loomfleet awake off` or `loomfleet awake on`. This setting is local to the profile and leaves OS locking policies in effect.
 

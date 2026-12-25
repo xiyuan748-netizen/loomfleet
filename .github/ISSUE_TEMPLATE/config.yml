@@ -1,5 +1,11 @@
 blank_issues_enabled: true
 contact_links:
+  - name: First run feedback / 首次试用反馈
+    url: https://github.com/xiyuan748-netizen/loomfleet/discussions/1
+    about: Share your OS, version and last successful step. 只需提供系统、版本和最后完成的步骤。
+  - name: Try the sample / 免安装体验
+    url: https://xiyuan748-netizen.github.io/loomfleet/
+    about: Check four fictional orders on this device. 直接在浏览器里试跑四行虚构订单。
   - name: Report a security issue privately / 私密报告安全问题
     url: https://github.com/xiyuan748-netizen/loomfleet/security/advisories/new
     about: Do not post private details in public issues. 敏感问题请使用私密渠道。

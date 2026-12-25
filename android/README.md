@@ -4,11 +4,11 @@
 
 The app packages local WebView assets and a camera scanner. A recent Android System WebView supplies compression streams and a compatibility WebRTC implementation. The manifest requires API 26+ and targets 36. No model credentials, system VPN profile or audio permission are needed. Camera access is optional. Paste works without it.
 
-## Optional encrypted relay in 0.5.7
+## Optional encrypted relay in 0.5.8
 
 For networks where UDP checks fail, use an owner-configured [encrypted phone relay](../cloudflare/README.md). Choose **Encrypted relay** on the computer before creating a new invitation. A direct invitation never switches to a relay. The app connects using outbound WSS and mutually authenticated end-to-end TLS 1.3, without a VPN service. The standalone STUN check only applies to the direct path.
 
-The 0.5.7 encrypted relay supports one trusted phone per hub. The computer approves the scoped device grant on first pairing. Reopening the app or switching networks reuses that identity. Revoke it on the computer if the phone is lost. Task edits still require computer confirmation.
+The 0.5.8 encrypted relay supports one trusted phone per hub. The computer approves the scoped device grant on first pairing. Reopening the app or switching networks reuses that identity. Revoke it on the computer if the phone is lost. Task edits still require computer confirmation.
 
 ## Phone network check in the Android preview
 
@@ -37,12 +37,12 @@ Use a private signing key outside the repository. The signing password comes fro
 ```sh
 python android/build.py --sdk "$ANDROID_HOME" --ndk "$ANDROID_NDK_HOME" \
   --keystore /path/to/private.keystore --alias loomfleet \
-  --out build/loomfleet-0.5.7-android.apk
+  --out build/loomfleet-0.5.8-android.apk
 "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs \
-  build/loomfleet-0.5.7-android.apk
+  build/loomfleet-0.5.8-android.apk
 ```
 
-A separately signed build cannot replace an installed preview with a different signing key. The 0.5.2 through 0.5.7 preview signing certificate SHA-256 is `b1310a6c99a7104f58623959e4b968339cddc69b801d09f15788264a884942cb`. Verify the APK digest against its accompanying `SHA256SUMS`.
+A separately signed build cannot replace an installed preview with a different signing key. The 0.5.2 through 0.5.8 preview signing certificate SHA-256 is `b1310a6c99a7104f58623959e4b968339cddc69b801d09f15788264a884942cb`. Verify the APK digest against its accompanying `SHA256SUMS`.
 
 `--qa` creates a separate lab package with test hooks. Never distribute it. For the desktop side, release archives already contain the helper. From a checkout with the Go toolchain specified in [go.mod](../direct/go.mod), run the following in a POSIX shell.
 

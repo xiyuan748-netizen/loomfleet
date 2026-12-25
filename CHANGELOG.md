@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.5.8 · 2026-12-25 · Public preview
+
+- [Check four orders in a browser](https://xiyuan748-netizen.github.io/loomfleet/) or run `loomfleet demo --orders` for a local three-worker exercise. Find blank quantities and short rows and check the transferred file digest.
+- Opt in to [autonomous delivery](docs/operations.md#review-and-delivery) for desktop Agent work and new patches submitted under existing MCP grants. Review, verify, repair, then apply approved changes. Undo checks the current file first.
+- Reconnect a trusted Android device via an operator-configured relay. Phone delivery now requires **separate** desktop permission at pairing. Older pairings stay in manual mode.
+- Diagnose OpenCode command support on a worker. Share a short failure category without forwarding the provider’s raw output.
+
+The public preview follows the OpenCode desktop build. The 0.5.6 and 0.5.7 milestones were local builds.
+
+## 0.5.7 · Trusted Android devices
+
+- Approve one trusted Android phone on the encrypted relay. Reopen the app or switch between mobile data and Wi-Fi without repeating the invitation.
+- Revoke trust on the computer or by switching projects. Keep the original worker and file scope across restarts. Phone changes require a desktop review.
+- Retain task receipts across reconnects. The Android app refreshes the dashboard after an interruption and never resubmits a mutation automatically.
+
+## 0.5.6 · Agent delivery
+
+- Added automatic review and repair for desktop tasks and scoped MCP patches. Kept delivery and undo records on the project computer.
+
 ## 0.5.5 · OpenCode desktop preview
 
 - [Route a task to one computer's OpenCode CLI](docs/operations.md#run-opencode-on-one-worker). The worker chooses its model and grants local access. The shortcut pins planning, work and review to the selected computer even when Codex is also available.

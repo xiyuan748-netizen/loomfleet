@@ -2,6 +2,14 @@
 
 These are observations from a single Apple silicon host, its virtual machines and isolated test profiles. Each test used synthetic projects. The release has no independent audit, native Windows desktop certification, real internet traversal test or multi-site availability guarantee.
 
+## 0.5.8 preview
+
+- 258 Python tests passed in each of five macOS environments. Apple silicon ran CPython 3.11 through 3.14, and Rosetta ran x86-64 CPython 3.12. The Go peer, Android bridge, network and channel packages passed their unit tests.
+- Both packaged Mac architectures completed `demo --orders`. Three temporary workers returned separate lookup, table quality and inventory reports. The checks assert both line numbers and the source digest.
+- A packaged Mac exercised a team handoff using scripted adapters, a check, merge, undo, scoped MCP access, conflict protection and revocation. Phone fixtures covered both reconnects and separately granted delivery. These tests use synthetic inputs.
+- Chromium and WebKit each passed eight checks of the bilingual [browser sample](https://xiyuan748-netizen.github.io/loomfleet/), including narrow phone and landscape viewports. It uses web workers. The CLI starts processes and uses the actual hub protocol.
+- The Android preview carries four native ABIs and the same signing certificate as the previous public APK. Windows and Linux packages are cross-built. Packaging and signature verification do not establish behavior on every target OS or network.
+
 ## OpenCode desktop preview
 
 - 194 tests passed on CPython 3.11, 3.12, 3.13 and 3.14 on Apple silicon, and on CPython 3.12 under Rosetta. The Go peer passed module verification, tests and vet.
