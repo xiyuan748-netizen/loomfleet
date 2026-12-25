@@ -57,7 +57,7 @@ Direct connections need a usable network path. Cross-network pairing may require
 | Check a creative asset folder | Group identical files by hash. Run an installed renderer through a locally defined recipe. |
 | Compare translations | Find missing top-level keys across JSON files. |
 | Ask for two design proposals | Share only a brief and project notes. Select the workers allowed to participate. |
-| Propose a change | Share selected text or grant scoped MCP access. Review a staged diff, check required outputs and run a verification tool before applying. |
+| Deliver changes | Review a staged diff yourself or enable [autonomous delivery](docs/operations.md#review-and-delivery) for Agent assignments, approved phone sessions and scoped MCP patches. |
 | Build on another OS | Explicitly request a filtered temporary clone. Workers reuse cached blocks and return the selected tool's outputs. |
 
 [Eight built-in tools](docs/operations.md#built-in-tools) work without a model. The hub can route work to Codex CLI, Claude Code, OpenCode, local Ollama or your own adapter. In team mode, a planner can split work into up to 32 parts. Workers can request help and a reviewer can request repairs. A model can still make mistakes. Use exact lookups for exact answers.

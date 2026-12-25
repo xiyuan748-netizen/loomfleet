@@ -180,6 +180,19 @@ Queue views never change the selection, retry a task, extend a deadline or grant
 
 ## Review and delivery
 
+By default, the hub stages changes for inspection. To delegate delivery, select **Settings → Workspace → Autonomous delivery for all Agent tasks**, save the workspace, and approve automatic writes once. This also enables **Apply approved model changes automatically**. The latter setting by itself covers desktop model assignments only. The policy does not apply older staged proposals retroactively.
+
+| New work with autonomy enabled | How it finishes |
+| --- | --- |
+| Single assignment or team | A review step checks the proposed files. The hub applies approved changes after required checks succeed. |
+| Phone assignment | Pair with model permission while the policy is active. A matching client can then send each task in one tap. A change to the original phone inputs stops delivery. |
+| MCP patch | The hub queues an Agent review within the hub and original worker pool, runs the grant's configured test and checks that the grant still covers the files. Existing grants can submit new patches. |
+| Reports, probes and read-only tools | Results appear in history without changing project files. |
+
+Rejected work, failed verification and recoverable changes to selected text inputs share a maximum of two repair rounds. Each repair needs fresh review. The hub preserves a different file that appears at a new output path. An identical delivery already present on disk needs no second write and gets no undo rights. A revoked grant prevents a pending autonomous MCP patch from being applied. The review and repair steps consume model budget and may incur provider charges.
+
+**Task details** shows the review and delivery result. Use **Undo delivery** to reverse an applied change while the delivered bytes still match. In manual mode, use the workflow below.
+
 The hub stages proposed changes by run. Check the evidence and `loomfleet diff RUN_ID` before using `loomfleet merge RUN_ID`. Existing text must match the version the proposal used. Changing the project, modifying files, or narrowing the file policy can prevent delivery. Use `loomfleet undo RUN_ID --confirm` only after review. Undo checks that the delivered bytes still match before reverting. Individual file replacements are atomic. An entire multi-file change can still be interrupted. Check the project and delivery history after a crash. Keep independent versioned backups.
 
 By default, model inputs are limited to 50 UTF-8 files of up to 256,000 bytes each and 1 MiB combined. By default, a proposal can include up to 30 text files with a 1 MiB serialized limit. The controller parses Python and JSON changes before accepting them. A syntactically valid proposal can still be wrong. Keep automatic delivery off for unfamiliar work.
@@ -228,7 +241,7 @@ A grant is bound to a worker identity, project and expiry. Revoke it on the hub 
 | `remote_read_file` and `remote_search_code` | UTF-8 text with SHA-256, or literal search |
 | `remote_apply_patch` | Full new texts in `edits`, matching SHA-256 values or the string `new` in `base`. Returns a staged run ID. |
 | `remote_get_diff` and `remote_get_logs` | Differences and run summaries for allowed resources |
-| `remote_run_tests` | Runs an explicitly granted test recipe once per proposal. Without that permission it only parses staged Python and JSON. |
+| `remote_run_tests` | Runs an explicitly granted test recipe. Autonomous patches already include that check, so a repeated request does not start a duplicate. Without that permission it only parses staged Python and JSON. |
 | `remote_screenshot` | Retrieves an existing PNG artifact up to 4 MiB. It cannot capture the desktop. |
 
 ## Built-in tools

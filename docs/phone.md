@@ -21,7 +21,9 @@ Your phone can start tasks, check progress and preview results. Keep the hub run
 
 ### Scope and lifetime
 
-The phone initially manages tasks it submitted in this session. The hub owner can separately allow models already enabled by workers or grant access to other tasks in this project, including results, pause and cancellation. Providers may receive data and charge the worker's account. Settings, invitations, new grants and applying file changes remain desktop operations.
+The phone initially manages tasks it submitted in this session. The hub owner can separately allow models already enabled by workers or grant access to other tasks in this project, including results, pause and cancellation. Providers may receive data and charge the worker's account. Settings, invitations, new grants and the policy for applying changes remain under desktop control.
+
+For one-tap dispatch, enable [autonomous delivery](operations.md#review-and-delivery) on the hub before pairing with model permission. A matching phone client sends the request without a second cost prompt. The hub checks and applies approved changes and reports the result in task details. Previously paired sessions keep their original scope. With autonomy off, the desktop operator reviews and applies phone proposals.
 
 **Settings → Permissions & limits** sets the phone count and maximum duration. Setting the maximum duration to zero lets you explicitly choose **until disconnected** during approval. One Android peer can connect directly at a time. Use the HTTPS mode below for multiple browser sessions. Revocation, project changes and hub restarts invalidate phone sessions. Tasks may continue after a disconnection. Check the desktop history before trying again.
 
