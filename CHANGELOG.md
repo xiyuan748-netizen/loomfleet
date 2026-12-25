@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.9 · 2026-12-25 · macOS and source preview
+
+- Set [worker permissions](docs/operations.md#worker-permissions) for individual devices or apply a selection to all paired workers. Review task types, file tools, project notes, skills, phone jobs, automatic delivery and MCP access.
+- Delegate public web search on updated workers, then enable it for individual native Codex, Claude Code or OpenCode adapters. Search is off by default.
+- Existing workers can stay paired. The hub filters assignments and rejects late results from revoked assignments. Update each worker before enabling search.
+
 ## 0.5.8 · 2026-12-25 · Public preview
 
 - [Check four orders in a browser](https://xiyuan748-netizen.github.io/loomfleet/) or run `loomfleet demo --orders` for a local three-worker exercise. Find blank quantities and short rows and check the transferred file digest.
