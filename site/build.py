@@ -216,7 +216,7 @@ def page(zh=False):
 </body></html>"""
 
 
-def trial(zh, digest):
+def trial(zh, digest, *, recorded=False):
     """A static handoff guide. Real invitations are created on the desktop only."""
 
     def t(en, cn):
@@ -245,6 +245,29 @@ def trial(zh, digest):
         t("I tried the optional Agent report", "我试了可选的 Agent 分析"),
     ]
     choices = "".join(f"<option>{s}</option>" for s in statuses)
+    watch = clip = ""
+    if recorded:
+        video = root + "handoff-" + t("en", "zh")
+        watch = f'<a class="help" href="#watch">{icon("play")}{t("Watch the 30-second walkthrough", "看 30 秒操作录屏")}</a>'
+        clip = f"""
+<section class="guide walkthrough" id="watch" aria-labelledby="watch-title">
+<div>
+<h2 id="watch-title">{t("Follow a task from A to B", "看一单任务从 A 到 B")}</h2>
+<p id="about-video">{t("A real console recording with two isolated profiles on one Mac. The workers are already paired. The silent clip uses sample orders, with the local path hidden and controls highlighted.", "真实控制台录屏。同一台 Mac 上的两个独立配置已配对，使用虚构订单。视频无声，已隐藏本机路径并标出操作位置。")}</p>
+<div id="chapters" hidden>
+<button type="button" data-time="0"><span>00:00</span>{t("Start the lookup", "选择文件与工具")}</button>
+<button type="button" data-time="13.5"><span>00:13</span>{t("Choose worker B", "只让 B 接单")}</button>
+<button type="button" data-time="25.9"><span>00:26</span>{t("Check who ran it", "确认执行设备")}</button>
+</div>
+<a class="help" download href="{video}.mp4">{icon("download")}{t("Save video", "保存视频")} · MP4</a>
+</div>
+<video controls playsinline preload="none" width="1280" height="976"
+ aria-labelledby="watch-title" aria-describedby="about-video" poster="{video}.jpg">
+<source src="{video}.mp4" type="video/mp4">
+<source src="{video}.webm" type="video/webm">
+{t("The written steps below cover the full recording.", "下方文字包含录屏里的全部操作步骤。")}
+</video>
+</section>"""
     return f"""<!doctype html>
 <html lang="{language}">
 <head>
@@ -285,6 +308,7 @@ def trial(zh, digest):
 <a class="button primary" download href="{root}{TRIAL_ZIP}">{icon("download")}{t("Sample files · ZIP", "下载示例文件 · ZIP")}</a>
 <a class="button plain" href="../#download">{t("Get the app", "下载桌面版")}{icon("arrow")}</a>
 </div>
+{watch}
 <details class="checksum"><summary>{t("What’s in the ZIP?", "压缩包里有什么？")}</summary>
 <p>{t("Two text files only. Install Loomfleet separately. Anyone can use this sample. Keep the invitation you create later private.", "只有两份文本文件，应用需单独下载。示例可公开分享。稍后创建的配对邀请请单独保密。")}</p>
 <code>SHA-256 · {digest}</code>
@@ -296,6 +320,7 @@ def trial(zh, digest):
 <div class="machine">{icon("worker")}<div><strong>B · {t("Worker", "执行电脑")}</strong><small>{t("Finds the order with no quantity", "查出哪笔订单没填数量")}</small></div></div>
 </div></div>
 
+{clip}
 <section class="guide" id="connect"><h2>{t("Connect the two computers", "先让两台电脑连上")}</h2>
 <p>{t("Start with two fresh installations on a trusted LAN. Keep both apps open. If you already have an active project, leave its workspace and permissions intact and use a separate test profile.", "在可信局域网内从两份新安装开始，保持两台电脑的应用开启。如果已有正在工作的项目，请用独立测试配置，保留原来的工作区和授权。")}</p>
 <ol class="route">
@@ -346,9 +371,23 @@ def trial(zh, digest):
 </body></html>"""
 
 
-def build(dest):
+def build(dest, recordings=None):
     dest.mkdir(parents=True, exist_ok=True)
     (dest / "zh").mkdir(exist_ok=True)
+    # Keep optional recordings in the Pages branch, outside the source archives.
+    media = [
+        f"handoff-{lang}.{ext}"
+        for lang in ("en", "zh")
+        for ext in ("mp4", "webm", "jpg")
+    ]
+    if recordings:
+        for name in media:
+            src = (recordings / name).resolve()
+            if not src.is_file():
+                raise FileNotFoundError(src)
+            if src != dest / name:
+                shutil.copyfile(src, dest / name)
+    recorded = all((dest / name).is_file() for name in media)
     # Only the two public fixtures, never a project directory or a pairing file.
     with zipfile.ZipFile(dest / TRIAL_ZIP, "w") as kit:
         for name in ("orders.csv", "brief.md"):
@@ -360,7 +399,9 @@ def build(dest):
         loc.write_text(page(zh), encoding="utf-8")
         pair = loc.parent / "pair"
         pair.mkdir(exist_ok=True)
-        (pair / "index.html").write_text(trial(zh, digest), encoding="utf-8")
+        (pair / "index.html").write_text(
+            trial(zh, digest, recorded=recorded), encoding="utf-8"
+        )
     text = (ROOT / "examples/orders.csv").read_text(encoding="utf-8")
     fixed = text.replace("lamp,,", "lamp,2,").replace(
         "1003,chair,4\n", "1003,chair,4,South\n"
@@ -396,4 +437,8 @@ def build(dest):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
-    build(parser.parse_args().out.resolve())
+    parser.add_argument(
+        "--recordings", type=Path, help="Optional local recordings from gh-pages"
+    )
+    args = parser.parse_args()
+    build(args.out.resolve(), args.recordings)

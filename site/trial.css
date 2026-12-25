@@ -21,9 +21,55 @@ main.wrap {
   letter-spacing: -0.04em;
 }
 .checksum {
-  margin-top: 0.7rem;
+  margin-top: 0.15rem;
   font-size: 0.9rem;
   color: var(--muted);
+}
+.intro .help {
+  margin-top: 0.7rem;
+}
+.walkthrough {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr);
+  align-items: center;
+  gap: clamp(2rem, 4.5vw, 4rem);
+}
+.walkthrough video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1280 / 976;
+  background: var(--ink);
+  box-shadow: 0 9px 32px #191e3a14;
+  border-radius: 14px;
+}
+#chapters {
+  display: grid;
+  gap: 1px;
+  margin: 1.2rem 0 0.6rem;
+}
+#chapters button {
+  display: flex;
+  align-items: center;
+  gap: 0.95rem;
+  min-height: 48px;
+  padding: 0.25rem 0.6rem;
+  border-radius: 8px;
+  text-align: left;
+  font-weight: 580;
+}
+#chapters button:hover {
+  background: var(--tint);
+}
+#chapters span {
+  font: 620 0.93rem var(--mono);
+  color: var(--accent);
+}
+@media (max-width: 930px) {
+  .walkthrough {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.3rem;
+  }
 }
 summary,
 select {

@@ -2,6 +2,12 @@
 
 These are observations from a single Apple silicon host, its virtual machines and isolated test profiles. Each test used synthetic projects. The release has no independent audit, native Windows desktop certification, real internet traversal test or multi-site availability guarantee.
 
+## First-run walkthrough
+
+The [two-computer trial](https://xiyuan748-netizen.github.io/loomfleet/pair/) was checked with two isolated profiles on one Mac. A packaged 0.5.9 hub sent only `orders.csv` to a packaged 0.5.8 worker. The reverse pairing used a 0.5.8 hub and a 0.5.9 worker. The console displayed one match, order `1002` on line 3. The assigned worker completed the task in both directions. Both files at the hub stayed unchanged and zero model steps were recorded.
+
+The recordings start after pairing. The Chinese recording uses the 0.5.9 Mac hub. The English one uses the same version from source with corrected singular labels. Both use the 0.5.8 Mac worker. Captions, focus highlights and a redacted project path help identify the steps. No physical LAN or model service was involved in these recordings.
+
 ## 0.5.8 preview
 
 - 258 Python tests passed in each of five macOS environments. Apple silicon ran CPython 3.11 through 3.14, and Rosetta ran x86-64 CPython 3.12. The Go peer, Android bridge, network and channel packages passed their unit tests.

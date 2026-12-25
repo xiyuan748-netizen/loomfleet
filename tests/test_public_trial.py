@@ -98,3 +98,28 @@ def test_packages_match_their_release_and_have_a_checksum_link(site):
         for version, filename in packages:
             assert filename.startswith(version + "-")
             assert f"/download/v{version}/SHA256SUMS" in text
+
+
+def test_optional_walkthrough_is_local_and_copies_only_public_files(tmp_path, site):
+    assert "<video " not in (site / "pair/index.html").read_text(encoding="utf-8")
+    source = tmp_path / "recordings"
+    source.mkdir()
+    files = {
+        f"handoff-{lang}.{ext}"
+        for lang in ("en", "zh")
+        for ext in ("webm", "mp4", "jpg")
+    }
+    for name in files | {"private.webm"}:
+        (source / name).write_bytes(b"fixture")
+    out = tmp_path / "web"
+    cmd = [sys.executable, str(ROOT / "site/build.py"), str(out)]
+    subprocess.run([*cmd, "--recordings", str(source)], check=True)
+    subprocess.run(cmd, check=True)
+    assert not (out / "private.webm").exists()
+    assert all((out / f).read_bytes() == b"fixture" for f in files)
+    for lang, folder in (("zh", "zh"), ("en", "")):
+        text = (out / folder / "pair/index.html").read_text(encoding="utf-8")
+        assert 'id="watch"' in text and 'preload="none"' in text
+        assert "autoplay" not in text and "https://www.youtube" not in text
+        for ext in ("mp4", "webm", "jpg"):
+            assert f"handoff-{lang}.{ext}" in text

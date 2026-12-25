@@ -15,4 +15,6 @@ The four sample orders come from [examples/orders.csv](../examples/orders.csv). 
 
 Release assets may differ by platform. Update the published versions in `build.py` only after checking the filenames and checksum links on GitHub. The source version alone cannot tell which binaries are available.
 
+The [30-second walkthrough](https://xiyuan748-netizen.github.io/loomfleet/pair/#watch) is optional. MP4, WebM and poster files live on `gh-pages` to keep source downloads small. To include them in a clean build, pass `--recordings PATH_TO_GH_PAGES`. Only the six named recording assets are copied. Rebuilding into the existing Pages checkout preserves them. A build without recordings uses the full written instructions. For chapter seeking use a static server that accepts byte ranges.
+
 To test the actual hub and worker protocol on one machine, use `loomfleet demo --orders`. For real data, use the desktop application and share only the files and tools the task needs.

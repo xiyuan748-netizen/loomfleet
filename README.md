@@ -17,7 +17,7 @@ uvx --from https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5
 
 Look for `PASS`. Order **1002** has an empty quantity on line 3. Order **1003** has no region field on line 4. A third worker checks the file digest. The temporary project is removed on exit.
 
-**[Try two computers with sample files](https://xiyuan748-netizen.github.io/loomfleet/pair/)**. Leave the project on A, send just `orders.csv` to B, and check that B returned `1002`. The optional second task asks OpenCode or Codex to quote one line from a brief.
+**[Try two computers with sample files](https://xiyuan748-netizen.github.io/loomfleet/pair/)**. Leave the project on A, send just `orders.csv` to B, and check that B returned `1002`. [Watch the 30-second walkthrough](https://xiyuan748-netizen.github.io/loomfleet/pair/#watch) with two profiles on one Mac. The optional second task asks OpenCode or Codex to quote one line from a brief.
 
 **[How far did you get?](https://github.com/xiyuan748-netizen/loomfleet/discussions/1)** A one-line report with your OS, version and last successful step helps us fix the first run. Keep files, addresses and invitations private.
 

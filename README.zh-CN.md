@@ -17,7 +17,7 @@ uvx --from https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5
 
 运行成功会显示 `PASS`。订单 **1002** 在第 3 行缺少数量，订单 **1003** 在第 4 行少了地区列。第三个进程核对文件摘要，结束后清理演示目录。
 
-**[用两台电脑试一单](https://xiyuan748-netizen.github.io/loomfleet/zh/pair/)**。示例资料只放在 A，只把 `orders.csv` 发给 B，检查是否由 B 查出了订单 `1002`。第二个示例可选用 OpenCode 或 Codex 从文稿中摘录指定的一行。
+**[用两台电脑试一单](https://xiyuan748-netizen.github.io/loomfleet/zh/pair/)**。示例资料放在 A，只把 `orders.csv` 发给 B，检查是否由 B 查出了订单 `1002`。[看 30 秒操作录屏](https://xiyuan748-netizen.github.io/loomfleet/zh/pair/#watch)，用同一台 Mac 上的两个独立配置演示。第二个示例可选用 OpenCode 或 Codex 从文稿中摘录指定的一行。
 
 **[告诉我们你跑到哪一步](https://github.com/xiyuan748-netizen/loomfleet/discussions/1)**。只需系统、版本和最后完成的步骤。欢迎使用虚构数据描述你的实际需求。请勿上传私人文件、设备地址或邀请。
 
