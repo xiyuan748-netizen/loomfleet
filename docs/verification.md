@@ -32,6 +32,27 @@ The tests below used isolated profiles. The phone UI test and the two-router tes
 
 See the [phone setup guide](phone.md), [Android build](../android/README.md), [permission controls](operations.md#permissions-and-limits) and [release checks](releasing.md) to reproduce individual steps.
 
+### Long runs and permission lifetimes
+
+All runs used disposable profiles on one Apple silicon Mac. Each test hub had two native ARM64 workers and one Intel worker under Rosetta. A separate test harness started one check per minute, cycling through input verification, table checks, binary inventory, a targeted lookup and JSON syntax. The [recovery check](#restart-a-test-hub) runs a shorter version of this exercise.
+
+| Mac build | Elapsed | Verified cycles | Worker restarts | Hub restarts | Median | P95 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0.5.2 | 12 h 02 min | 723/723 | 20 | 20 | 1.109 s | 2.232 s |
+| 0.3.1 | 18 h 18 min | 1,098/1,098 | 31 | 30 | 1.114 s | 2.257 s |
+| 0.3.0 candidate | 20 h 36 min | 1,236/1,236 | 35 | 34 | 1.107 s | 2.239 s |
+
+Restarts took place between tasks. Cycle times include the relevant restart, polling and output checks. These tiny local inputs measure the behavior of this fixture. They cannot predict throughput on a fleet of physical computers.
+
+The following tests used the 0.5.2 Mac preview. Each ran in its own temporary profile without provider access.
+
+- **Permissions.** The [file and policy checks](#permissions-files-and-transfer-sizes) passed on the Mac bundle and the five Python configurations above. Raising the byte cap alone did not let an existing grant read a larger file.
+- **Worker upgrades.** Two original 0.2.0 Mac worker processes were paused and migrated to 0.5.2 on a disposable 0.5.2 hub. Both retained their identities. The importer refused a pending result and a duplicate import and left local model access disabled. All 27 queued lookups ran once on the assigned worker. macOS confirmed that the upgraded processes held system and display assertions, released them on exit and acquired them again after restart.
+- **HTTPS.** Four clients completed 111 scoped lookups. Submitting each request twice with the same receipt created only one task. One-hour and nine-hour sessions expired. Two sessions approved until disconnect still worked after nine hours, including a client that had been idle. Explicit disconnect and hub restart both invalidated the previous sessions. A permanent MCP grant survived the restart and was then revoked.
+- **Direct phone.** Chromium loaded the same transport script as the signed APK and connected to the bundled peer on loopback. One approval expired after an hour. A new session approved until disconnect completed a lookup after five hours of inactivity and another at 8 h 15 min. The two sessions completed 19 lookups in total. The hub released access after an explicit disconnect and after a separate page-close test. No external STUN, relay, phone hardware or carrier network participated.
+- **Worker timeout.** Two synthetic adapters each attempted a 741-second delay. The default worker stopped its first attempt at the 720-second timeout. A worker set to zero finished on its first attempt. We cancelled a separate open-ended task. The adapter exited after 11.9 seconds and the worker accepted another task.
+- **Daily budget.** Thirty simulated reports and their reviews consumed 60 steps. The next report waited while a file-only job finished. At local midnight the report and review completed automatically. Restarting the test hub preserved the new day's two used steps and 58 remaining. The 0.3.1 test hub also passed this check.
+
 ## 0.3.1 release checks
 
 | Area | Observed result | Scope |
