@@ -69,6 +69,7 @@ function restart() {
   q("#run span").textContent = text("Run checks", "运行检查");
   reset.hidden = true;
   local.hidden = false;
+  q("#next-pair").hidden = true;
 }
 async function launch() {
   if (busy) return;
@@ -117,6 +118,7 @@ async function launch() {
       ? text("Run original again", "再查原表")
       : text("Try corrected data", "检查修正后的示例");
     local.hidden = true;
+    q("#next-pair").hidden = !corrected;
     reset.hidden = false;
   } catch {
     answer.className = "found";

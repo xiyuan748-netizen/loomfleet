@@ -5,6 +5,7 @@ import hashlib
 import json
 import shutil
 import tomllib
+import zipfile
 from html import escape
 from pathlib import Path
 
@@ -18,6 +19,7 @@ RELEASE = f"{REPO}/releases/tag/v{VER}"
 DOWNLOAD = f"{REPO}/releases/download/v{VER}/"
 FEEDBACK = REPO + "/discussions/1"
 CMD = f"uvx --from {DOWNLOAD}loomfleet-{VER}-py3-none-any.whl loomfleet demo --orders"
+TRIAL_ZIP = f"loomfleet-{VER}-samples.zip"
 PATHS = {
     "arrow": "M5 12h14m-6-6 6 6-6 6",
     "back": "M3 10a9 9 0 1 1 2 8M3 4v6h6",
@@ -162,7 +164,7 @@ def page(zh=False):
 <body><a class="skip" href="#main">{t("Skip to content", "跳到正文")}</a>
 <header><nav class="wrap" aria-label="{t("Main", "主导航")}">
 <a class="brand" href="{prefix}{t("", "zh/")}"><img src="{prefix}mark.svg" width="36" height="36" alt="">Loomfleet</a>
-<div class="links"><a class="wide" href="#how">{route}</a><a class="wide" href="{guide}">{guide_text}</a>
+<div class="links"><a class="wide" href="pair/">{t("Try two computers", "双机试用")}</a><a class="wide" href="#how">{route}</a><a class="wide" href="{guide}">{guide_text}</a>
 <a lang="{alt_lang}" hreflang="{alt_lang}" href="{prefix}{t("zh/", "")}">{t("中文", "EN")}</a>
 <a class="repo" href="{REPO}">GitHub {icon("external")}</a></div></nav></header>
 <main id="main">
@@ -186,6 +188,7 @@ def page(zh=False):
 <div class="run"><button id="run" class="button" type="button" disabled>{icon("play")}<span>{t("Run checks", "运行检查")}</span></button>
 <button class="reset" id="reset" type="button" hidden>{icon("back")}{t("Reset", "重置")}</button>
 <a href="#cli" id="local">{icon("terminal")}{t("Try on desktop", "在电脑上运行")}</a></div>
+<a id="next-pair" class="next-pair" href="pair/" hidden>{t("Try a task on a second computer", "试着把任务交给第二台电脑")}{icon("arrow")}</a>
 <noscript>{t("JavaScript powers this sample. The desktop download works without it.", "网页示例需要 JavaScript。仍可直接下载桌面版。")}</noscript>
 </section></section>
 <section id="cli" class="terminal wrap"><div>
@@ -194,7 +197,8 @@ def page(zh=False):
 </div><div class="term-box"><div class="term-head"><span>{icon("terminal")}{t("Terminal", "终端")}</span><button type="button" id="copy">{icon("copy")}<span>{t("Copy", "复制命令")}</span></button></div>
 <code id="command">{escape(CMD)}</code>
 <p id="clip" role="status">{t("Downloads the preview and its dependencies. Uses a temporary project.", "首次下载预览版和依赖，演示项目用完自动清理。")}</p></div></section>
-<section id="how" class="section wrap"><h2>{route}</h2><div class="steps">{steps}</div></section>
+<section id="how" class="section wrap"><h2>{route}</h2><div class="steps">{steps}</div>
+<a href="pair/" class="next-pair">{t("Get the two-computer guide and sample files", "双机试用指南与示例文件")}{icon("arrow")}</a></section>
 <section id="download" class="section wrap downloads"><div>
 <div class="overline">LOOMFLEET / {VER}</div><h2>{t("Start with one computer", "一台电脑就能开始")}</h2>
 <p>{t("Run the built-in demo first. To add a computer on your LAN, create a private invitation on the hub and open it on the worker.", "先试本机演示。加入同一局域网的其他电脑时，在总控创建邀请，单独发给对应的执行端打开。")}</p>
@@ -208,17 +212,156 @@ def page(zh=False):
 </body></html>"""
 
 
+def trial(zh, digest):
+    """A static handoff guide. Real invitations are created on the desktop only."""
+
+    def t(en, cn):
+        return cn if zh else en
+
+    root = t("../", "../../")
+    alt = t("../zh/pair/", "../../pair/")
+    language = t("en", "zh-CN")
+    guide = (
+        REPO
+        + "/blob/main/docs/"
+        + t("operations.md#pairing", "getting-started.zh-CN.md#三台电脑接入")
+    )
+    title = t("Give your second computer a task", "给第二台电脑派个任务")
+    description = t(
+        "Try a private handoff on a trusted LAN with two small sample files. No terminal or model account needed for the first lookup.",
+        "在可信局域网里用两份虚构资料试一次跨电脑协作。第一次查表无需终端或模型账号。",
+    )
+    statuses = [
+        t("I got stuck opening the app", "打开应用时遇到问题"),
+        t("I got stuck creating the invitation", "创建邀请时遇到问题"),
+        t("The worker couldn’t join", "执行端未能加入"),
+        t("The worker joined but the task didn’t run", "已加入，但未能接单"),
+        t("The lookup ran but the result differed", "查表已完成，但结果不符"),
+        t("The second computer returned order 1002", "第二台电脑查到了订单 1002"),
+        t("I tried the optional Agent report", "我试了可选的 Agent 分析"),
+    ]
+    choices = "".join(f"<option>{s}</option>" for s in statuses)
+    return f"""<!doctype html>
+<html lang="{language}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="{description}">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>{title} · Loomfleet</title>
+<link rel="canonical" href="{SITE}{t("pair/", "zh/pair/")}">
+<link rel="alternate" hreflang="en" href="{SITE}pair/">
+<link rel="alternate" hreflang="zh-CN" href="{SITE}zh/pair/">
+<meta property="og:title" content="{title} · Loomfleet">
+<meta property="og:description" content="{description}">
+<meta property="og:image" content="{SITE}preview{t("", "-zh")}.png">
+<meta property="og:url" content="{SITE}{t("pair/", "zh/pair/")}">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="{root}mark.svg">
+<link rel="stylesheet" href="{root}style.css">
+<link rel="stylesheet" href="{root}trial.css">
+<script defer src="{root}trial.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">{t("Skip to content", "跳到正文")}</a>
+<header><nav class="wrap" aria-label="{t("Main", "主导航")}">
+<a class="brand" href="../"><img src="{root}mark.svg" width="36" height="36" alt="">Loomfleet</a>
+<div class="links">
+<a class="wide" href="../#lab">{t("Browser demo", "网页体验")}</a>
+<a class="wide" href="#feedback">{t("Give feedback", "反馈体验")}</a>
+<a lang="{t("zh-CN", "en")}" hreflang="{t("zh-CN", "en")}" href="{alt}">{t("中文", "EN")}</a>
+<a class="repo" href="{REPO}">GitHub {icon("external")}</a>
+</div></nav></header>
+<main class="wrap" id="main">
+<div class="intro"><div class="copy">
+<div class="kicker"><span></span>{t("Two computers", "双机试用")} <b>·</b> v{VER}</div>
+<h1>{title}</h1><p class="dek">{description}</p>
+<div class="actions">
+<a class="button primary" download href="{root}{TRIAL_ZIP}">{icon("download")}{t("Sample files · ZIP", "下载示例文件 · ZIP")}</a>
+<a class="button plain" href="../#download">{t("Get the app", "下载桌面版")}{icon("arrow")}</a>
+</div>
+<details class="checksum"><summary>{t("What’s in the ZIP?", "压缩包里有什么？")}</summary>
+<p>{t("Two text files only. Install Loomfleet separately. Anyone can use this sample. Keep the invitation you create later private.", "只有两份文本文件，应用需单独下载。示例可公开分享。稍后创建的配对邀请请单独保密。")}</p>
+<code>SHA-256 · {digest}</code>
+</details></div>
+<div class="diagram">
+<div class="machine">{icon("hub")}<div><strong>A · {t("Project computer", "项目电脑")}</strong><small>{t("Keeps the original files", "保留两份原件")}</small></div></div>
+<div class="files"><span>{icon("file")} brief.md</span><span class="sent">{icon("file")} orders.csv</span></div>
+<div class="path"><span>orders.csv ↓</span><span>↑ 1002</span></div>
+<div class="machine">{icon("worker")}<div><strong>B · {t("Worker", "执行电脑")}</strong><small>{t("Finds the order with no quantity", "查出哪笔订单没填数量")}</small></div></div>
+</div></div>
+
+<section class="guide" id="connect"><h2>{t("Connect the two computers", "先让两台电脑连上")}</h2>
+<p>{t("Start with two fresh installations on a trusted LAN. Keep both apps open. If you already have an active project, leave its workspace and permissions intact and use a separate test profile.", "在可信局域网内从两份新安装开始，保持两台电脑的应用开启。如果已有正在工作的项目，请用独立测试配置，保留原来的工作区和授权。")}</p>
+<ol class="route">
+<li><h3>{t("A · Start the hub", "A · 启动总控")}</h3>
+<p>{t("Extract the sample ZIP on A. Start a hub and choose the folder containing orders.csv and brief.md in Settings. Save the workspace.", "只在 A 解压示例 ZIP，启动总控。在「设置」里选中直接包含 orders.csv 和 brief.md 的文件夹，保存工作区。")}</p></li>
+<li><h3>{t("A · Invite one worker", "A · 邀请一台设备")}</h3>
+<p>{t("Choose Invite and set the count to 1. Save the private JSON outside the sample folder. Send only that invitation to B over a trusted channel.", "在「邀请」中把数量设为 1，私密 JSON 存到示例目录之外。通过可信渠道把这份邀请单独交给 B。")}</p></li>
+<li><h3>{t("B · Join the hub", "B · 加入团队")}</h3>
+<p>{t("Join as a worker and open the JSON. Compare the hub code with A through a separate trusted channel before accepting. On A, open Workers and check connections.", "选「加入团队接单」或「用邀请文件加入」，打开 JSON。通过另一条可信渠道与 A 核对总控识别码再确认。回到 A，在「设备」中点「检查连接」。")}</p></li>
+</ol>
+<a class="help" href="{guide}">{t("See the full pairing guide", "查看配对与排查说明")}{icon("external")}</a>
+</section>
+
+<section class="guide" id="try"><h2>{t("Send the first task from A", "回到 A，派出第一单")}</h2>
+<div class="task"><div class="instructions">
+<h3>{t("Which order has no quantity?", "哪笔订单没有填数量？")}</h3>
+<ol>
+<li>{t("Choose New task → Local tool → Look up rows. Add only", "点「新建任务 → 本地工具 → 查表与汇总」，只选")} <code>orders.csv</code>{t(".", "。")}</li>
+<li>{t("Set Filter column to", "「筛选列」选")} <code>units</code>{t(", leave Equals empty and set Return column to", "，把「等于」留空，「返回列」选")} <code>order_id</code>{t(".", "。")}</li>
+<li>{t("Open Routing and verification. Restrict every step to B alone and choose Run task.", "展开「派单范围与验收」，在「将所有步骤限制在以下设备」中只勾选 B，点「提交任务」。")}</li>
+</ol></div>
+<div class="expected"><strong>{icon("check")}{t("Expected result", "预期结果")}</strong>
+<code>1002</code><p>{t("One match on line 3. Open the task details and check that B ran the lookup. A can also take jobs if you leave the worker list empty.", "第 3 行，只有一条匹配。打开任务详情，确认是 B 执行了查询。设备列表留空时，A 也可能接单。")}</p></div>
+</div>
+<details class="extra" id="agent"><summary>{t("Optional · Use OpenCode or Codex on B", "可选 · 让 B 上的 OpenCode 或 Codex 处理文稿")}</summary>
+<p>{t("Only try this if B’s owner has a working CLI and explicitly enables it in Worker settings. Review and execution can send the selected text and shared notes to a model provider and incur charges.", "B 的机主确认命令行工具可用，并在「执行端设置」中主动启用后再试。执行和复核可能把选中的文字和共享备注发送给模型服务并产生费用。")}</p>
+<ol>
+<li>{t("On A, open New task → Analysis only and add just", "在 A 点「新建任务 → 仅分析」，只选")} <code>brief.md</code>{t(".", "。")}</li>
+<li>{t("Use this instruction", "把下面一句填入任务要求")}
+<blockquote>{t("Quote the full line that begins with TODO, including the prefix.", "逐字摘录以 TODO 开头的完整一行，保留前缀，不要翻译。")}</blockquote></li>
+<li>{t("Under Routing and verification choose OpenCode or Codex, restrict all steps to B and require an exact excerpt. Enter", "在「派单范围与验收」里指定 OpenCode 或 Codex，只勾选 B，启用「只接受能定位到原文行号的回答」。「必须包含的文字」填写")} <code>TODO:</code> {t("as required text, then run.", "后提交。")}</li>
+</ol>
+<p>{t("Look for line 4. A matching quote proves the text is present. A single worker also reviews its own result.", "预期定位到第 4 行。逐字匹配只能证明文字在原文中出现。只选一台设备时，它也负责复核。")}</p>
+<blockquote lang="en">TODO: assign a reviewer for the translated version.</blockquote>
+</details></section>
+
+<section class="guide" id="feedback"><h2>{t("How far did you get?", "你跑到了哪一步？")}</h2>
+<p>{t("Prepare one line here, then paste it in the public GitHub discussion if you choose. Keep addresses, files and pairing details private.", "可以在本页生成一行反馈，自行粘贴到公开的 GitHub 讨论区。请勿附上地址、真实文件或配对信息。")}</p>
+<div id="composer" hidden data-version="{VER}">
+<label for="stage">{t("Last step", "最后一步")}</label>
+<select id="stage"><option value="">{t("Choose a step", "选择试用进度")}</option>{choices}</select>
+<div id="response" hidden><p id="line"></p><button type="button" class="button plain" id="copy-status">{icon("copy")}{t("Copy feedback", "复制反馈")}</button></div>
+<p role="status" id="result"></p>
+</div>
+<a class="button primary" href="{FEEDBACK}">{t("Open discussion", "前往讨论区")}{icon("external")}</a>
+</section></main>
+<footer class="wrap"><span>Loomfleet · MIT</span><div><a href="../">{t("Home", "首页")}</a><a href="{REPO}">{t("Source", "源码")}</a><a href="{REPO}/blob/main/SECURITY.md">{t("Security", "安全说明")}</a></div></footer>
+</body></html>"""
+
+
 def build(dest):
     dest.mkdir(parents=True, exist_ok=True)
     (dest / "zh").mkdir(exist_ok=True)
+    # Only the two public fixtures, never a project directory or a pairing file.
+    with zipfile.ZipFile(dest / TRIAL_ZIP, "w") as kit:
+        for name in ("orders.csv", "brief.md"):
+            data = (ROOT / "examples" / name).read_text(encoding="utf-8")
+            kit.writestr(zipfile.ZipInfo(f"Loomfleet-sample/{name}"), data.encode())
+    digest = hashlib.sha256((dest / TRIAL_ZIP).read_bytes()).hexdigest()
     for zh in (False, True):
         loc = dest / ("zh" if zh else "") / "index.html"
         loc.write_text(page(zh), encoding="utf-8")
+        pair = loc.parent / "pair"
+        pair.mkdir(exist_ok=True)
+        (pair / "index.html").write_text(trial(zh, digest), encoding="utf-8")
     text = (ROOT / "examples/orders.csv").read_text(encoding="utf-8")
     fixed = text.replace("lamp,,", "lamp,2,").replace(
         "1003,chair,4\n", "1003,chair,4,South\n"
     )
-    for f in ("style.css", "app.js", "worker.js", "checks.js"):
+    for f in ("style.css", "app.js", "worker.js", "checks.js", "trial.css", "trial.js"):
         shutil.copyfile(HERE / f, dest / f)
     shutil.copyfile(ROOT / "loomfleet/static/mark.svg", dest / "mark.svg")
     for suffix in ("", "-zh"):
@@ -226,7 +369,7 @@ def build(dest):
         if (HERE / fn).is_file():
             shutil.copyfile(HERE / fn, dest / fn)
     examples = [
-        dict(text=s, expected=hashlib.sha256(s.encode()).hexdigest())
+        {"text": s, "expected": hashlib.sha256(s.encode()).hexdigest()}
         for s in [text, fixed]
     ]
     (dest / "orders.js").write_text(
@@ -238,7 +381,10 @@ def build(dest):
     )
     (dest / "sitemap.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-        + "".join(f"<url><loc>{url}</loc></url>" for url in [SITE, SITE + "zh/"])
+        + "".join(
+            f"<url><loc>{SITE}{path}</loc></url>"
+            for path in ("", "zh/", "pair/", "zh/pair/")
+        )
         + "</urlset>\n"
     )
 
