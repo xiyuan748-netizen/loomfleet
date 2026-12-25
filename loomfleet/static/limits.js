@@ -26,8 +26,8 @@ const groups = [
         "MCP 授权最长时长（小时）",
       ),
       phone_hours: t(
-        "Maximum phone session (hours)",
-        "手机授权最长时长（小时）",
+        "Maximum temporary phone session (hours)",
+        "临时手机授权最长时长（小时）",
       ),
       invite_hours: t(
         "Single-use worker invitation (hours, minimum 1)",

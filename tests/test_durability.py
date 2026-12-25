@@ -112,7 +112,10 @@ def test_queue_conditions_and_expiry(hub, monkeypatch):
     t = m.now()
     machine, _ = join(m, engines=["builtin"])
     rid = m.start(dict(goal="brief", queue_timeout=120, workers=[machine]))
-    why = lambda: m.describe(rid)["jobs"][0]["reason"]
+
+    def why():
+        return m.describe(rid)["jobs"][0]["reason"]
+
     assert why() == "missing_model"
     m.S["paused"] = True
     assert why() == "fleet_paused"

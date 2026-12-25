@@ -8,8 +8,16 @@ def enabled():
     return m.S["auto"] and m.S.get("autonomous") is True
 
 
+def phone_allowed(ref):
+    from . import mobile_access
+
+    return enabled() and mobile_access.allows_delivery(ref)
+
+
 def authorized(run):
-    """MCP review is confined to the grant's owner and the original worker."""
+    """Phone and MCP consent must remain valid for the whole delivery."""
+    if run.get("phone") and run.get("autonomous"):
+        return run["root"] == m.S["project"] and phone_allowed(run["phone"])
     if run["mode"] != "proposal" or not run.get("autonomous"):
         return True
     g = m.S.get("grants", {}).get(run.get("review_grant"))

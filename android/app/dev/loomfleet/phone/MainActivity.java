@@ -41,6 +41,7 @@ public final class MainActivity extends Activity {
     static final String HOST = "appassets.androidplatform.net";
     static final String PAGE = "https://" + HOST + "/";
     private WebView web;
+    private NativePhone phone;
     private boolean scanning;
     private static final String POLICY =
         "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
@@ -66,6 +67,7 @@ public final class MainActivity extends Activity {
         s.setSupportMultipleWindows(false);
         s.setJavaScriptCanOpenWindowsAutomatically(false);
         CookieManager.getInstance().setAcceptCookie(false);
+        phone = new NativePhone(this);
         web.addJavascriptInterface(new Handset(), "Handset");
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest req) {
@@ -147,6 +149,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onBackPressed(){ back(); }
     @Override protected void onDestroy(){
+        if (phone != null) phone.destroy();
         if (web!=null) {
             web.removeJavascriptInterface("Handset");
             web.destroy();
@@ -180,6 +183,12 @@ public final class MainActivity extends Activity {
     }
 
     public final class Handset {
+        @JavascriptInterface public boolean remembered() { return phone.remembered(); }
+        @JavascriptInterface public boolean forget() { return phone.forget(); }
+        @JavascriptInterface public boolean nativeReady() { return phone.available(); }
+        @JavascriptInterface public String network() { return phone.network(); }
+        @JavascriptInterface public int networkGeneration() { return phone.networkGeneration(); }
+        @JavascriptInterface public String direct(String frame) { return phone.invoke(frame); }
         @JavascriptInterface public void scan() {
             runOnUiThread(() -> {
                 if (web==null || scanning || !hasWindowFocus()) return;

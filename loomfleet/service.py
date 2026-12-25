@@ -65,7 +65,10 @@ def configure(enable):
     else:
         p = Path.home() / ".config/systemd/user/loomfleet.service"
         if enable:
-            quote = lambda v: json.dumps(v).replace("%", "%%")
+
+            def quote(v):
+                return json.dumps(v).replace("%", "%%")
+
             m.atomic(
                 p,
                 "[Unit]\nDescription=Loomfleet worker\n[Service]\n"

@@ -524,7 +524,7 @@ on("grant", (id) => {
  <div class="between"><h3>${t("Text files", "文本文件")}</h3>${button(t("Choose files", "选择文件"), "grant-pick", "plus", "small")}</div>
  <div id="grant-files"></div>${check("", t("Allow proposed edits to selected files", "允许对所选文件提出修改建议"), false, 'id="grant-write"')}
  ${maybe(latest.length, `<fieldset><legend>${t("Share recent results and diffs", "共享近期结果与差异")}</legend><div class="choices" id="grant-results">${latest.map((r) => check(r.id, goals(r))).join("")}</div></fieldset>`)}
- ${hint(t("Proposed changes require owner review. Shared results can include file contents.", "修改提案需要总控确认。共享的结果和差异可能包含文件原文。"), "warn")}</form>`;
+ ${hint(t("If autonomous delivery is on, approved patches can update granted files. Shared results can include file contents.", "启用自主交付后，复核通过的补丁将自动写入授权文件。共享结果和差异可能包含文件原文。"), "warn")}</form>`;
   dialog(
     t("New MCP grant", "新建 MCP 授权"),
     body,
@@ -598,7 +598,7 @@ export async function preferences(title) {
 
  ${check("", t("Apply approved model changes automatically", "模型复核通过后自动写入项目"), prefs.auto, 'id="auto"')}
  ${check("", t("Autonomous delivery for all Agent tasks", "AI 自主交付所有任务"), prefs.autonomous, 'id="autonomous"')}
- <p class="subtext">${t("Includes new phone sessions and MCP patches. Agents review and repair changes before writing. Model usage can incur charges. You can undo a delivery in its task details.", "包括新授权的手机任务和 MCP 补丁。Agent 负责复核、修正和合并，可能产生模型费用。可在任务详情中撤销写入。")}</p>
+ <p class="subtext">${t("Covers MCP patches and phones separately approved for automatic delivery. Agents review and repair changes before writing. Model usage can incur charges. You can undo a delivery in its task details.", "包括 MCP 补丁和配对时单独允许自主交付的手机任务。Agent 负责复核、修正和合并，可能产生模型费用。可在任务详情中撤销写入。")}</p>
  <div class="actions">${submit(t("Save workspace", "保存工作区"), "settings-form")}</div></form>
  <form id="agent-form" class="card padded form">
  <h2>${t("Agents on this computer", "本机 Agent")}</h2>
@@ -653,16 +653,22 @@ export async function preferences(title) {
         return;
       if (
         auto &&
-        (!prefs.auto || project !== prefs.project || (autonomous && !prefs.autonomous)) &&
+        (!prefs.auto ||
+          project !== prefs.project ||
+          (autonomous && !prefs.autonomous)) &&
         !(await confirmDialog(
-          autonomous ? t("Enable autonomous delivery?", "启用 AI 自主交付？") : t("Allow automatic writes?", "允许自动写入项目？"),
-          autonomous ? t(
-            "Approved changes will be written automatically. This includes new model-enabled phone sessions and new patches from authorized MCP grants. Review and repair may incur model charges.",
-            "Agent 复核通过后将直接写入。适用于新授权的手机模型任务，以及已有和新增 MCP 授权提交的新补丁。复核和修正可能产生模型费用。"
-          ) : t(
-            "After model review and optional checks, new tasks can modify files in this project without another prompt.",
-            "新任务在模型复核及可选检查通过后，将直接修改项目文件，不再提示确认。",
-          ),
+          autonomous
+            ? t("Enable autonomous delivery?", "启用 AI 自主交付？")
+            : t("Allow automatic writes?", "允许自动写入项目？"),
+          autonomous
+            ? t(
+                "Approved changes will be written automatically. This includes phones explicitly approved for automatic delivery and new patches from existing and new MCP grants. Review and repair may incur model charges.",
+                "Agent 复核通过后将直接写入。适用于配对时单独允许自主交付的手机任务，以及已有和新增 MCP 授权提交的新补丁。复核和修正可能产生模型费用。",
+              )
+            : t(
+                "After model review and optional checks, new tasks can modify files in this project without another prompt.",
+                "新任务在模型复核及可选检查通过后，将直接修改项目文件，不再提示确认。",
+              ),
           t("Allow writes", "允许写入"),
           true,
         ))

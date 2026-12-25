@@ -25,7 +25,67 @@ def ports(count):
     return result
 
 
-def demo(n=3, rtc=False, rounds=1, burst=False, *, shutdown=None):
+def _orders(api, wait, progress, ids, base):
+    """Run three ordinary, independently targeted file tasks on synthetic data."""
+    from .console import SAMPLE
+
+    name = "orders.csv"
+    (base / "hub/Project" / name).write_bytes(SAMPLE.encode())
+    jobs = []
+    for i, (recipe, goal) in enumerate(
+        (
+            ("lookup", "Which order is missing its quantity?"),
+            ("table-audit", "Which line has the wrong number of fields?"),
+        ("inventory", "Compare the received file with the hub's source."),
+        )
+    ):
+        worker = ids[i % len(ids)]
+        options = {"lookup": ["units", "", "order_id"]} if recipe == "lookup" else {}
+        rid = api(
+            "start",
+            mode="recipe",
+            recipe=recipe,
+            files=[name],
+            goal=goal,
+            target=worker,
+            workers=[worker],
+            **options,
+        )["id"]
+        jobs.append((rid, recipe, worker))
+    wait(progress, timeout=100)
+    results = {}
+    for rid, recipe, worker in jobs:
+        report = api("inspect", id=rid)
+        if report["status"] != "done" or {j["node"] for j in report["jobs"]} != {
+            worker
+        }:
+            raise RuntimeError("Unexpected worker or incomplete sample report.")
+        path = next((base / "hub/runs" / rid).glob(f"result-*/{recipe}.json"))
+        results[recipe] = json.loads(path.read_bytes())
+    lookup = results["lookup"]
+    table = results["table-audit"][name]["data"]
+    data = SAMPLE.encode()
+    if not (
+        lookup["rows"] == table["rows"] == 4
+        and lookup["matches"] == 1
+        and lookup["preview"] == [{"line": 3, "value": "1002", "shortened": False}]
+        and table["width_mismatch_lines_first_100"] == [4]
+        and table["empty_sample_lines"][3] == [4]
+        and results["inventory"][name] == [len(data), hashlib.sha256(data).hexdigest()]
+    ):
+        raise RuntimeError("The returned order reports disagree with the sample.")
+    print(
+        "orders.csv · 4 rows · 3 reports from",
+        len(set(j[2] for j in jobs)),
+        "local worker(s)",
+        flush=True,
+    )
+    print("Order 1002 · line 3 · units is empty", flush=True)
+    print("Order 1003 · line 4 · region is missing (3 of 4 fields)", flush=True)
+    print("Source verified · SHA-256 matches · no model calls", flush=True)
+
+
+def demo(n=3, rtc=False, rounds=1, burst=False, *, shutdown=None, orders=False):
     if not (1 <= n <= 64 and 1 <= rounds <= 20):
         raise ValueError("Use 1–64 workers and 1–20 rounds.")
     if rtc:
@@ -126,6 +186,10 @@ def demo(n=3, rtc=False, rounds=1, burst=False, *, shutdown=None):
                 return all(r["status"] == "done" for r in s["runs"])
 
             for iteration in range(rounds):
+                if orders:
+                    _orders(api, wait, progress, ids, base)
+                    if not burst:
+                        continue
                 rid = api(
                     "start", mode="probe", files=["example.md"], goal="Round-trip"
                 )["id"]
@@ -185,4 +249,4 @@ def run(args=None):
     if args is None:
         demo()
     else:
-        demo(args.workers, args.rtc, args.rounds, args.burst)
+        demo(args.workers, args.rtc, args.rounds, args.burst, orders=args.orders)

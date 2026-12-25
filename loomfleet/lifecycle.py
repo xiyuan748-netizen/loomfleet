@@ -72,7 +72,13 @@ async def serve_hub(args, on_ready=None):
         def prepared():
             identity = m.conf()["local"]
             if args.project and str(project) != m.S["project"]:
-                m.S.update(project=str(project), auto=False, autonomous=False, grants={})
+                if m.S.get("trusted_phone"):
+                    from . import mobile_trust
+
+                    mobile_trust.forget()
+                m.S.update(
+                    project=str(project), auto=False, autonomous=False, grants={}
+                )
             if args.host:
                 m.S["endpoint"] = args.host
             m.S["nodes"][identity]["last"] = 0

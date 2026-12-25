@@ -79,6 +79,7 @@ def test_filtered_checkpoint_keeps_policy_and_discards_unused_invites(
     (project / "skip.txt").write_text("excluded")
     (project / ".loomignore").write_text("skip.txt\n")
     m.S.update(auto=True, grants={"test": {}}, cap=1200)
+    m.S["trusted_phone"] = {"ref": "original-hub-only"}
     unused = m.sha(b"unreferenced")
     m.ws.cache(b"unreferenced", unused)
     old = m.conf()["admin"]
@@ -101,6 +102,7 @@ def test_filtered_checkpoint_keeps_policy_and_discards_unused_invites(
     m.open_db()
     assert not m.S["auto"] and not m.S["grants"] and not m.S["tickets"]
     assert not m.S.get("invite_labels")
+    assert not m.S.get("trusted_phone")
     assert m.S["cap"] == 1200 and m.conf()["admin"] != old
     assert not (root / "Project/skip.txt").exists()
     assert (root / "Project/.loomignore").read_text() == "skip.txt\n"

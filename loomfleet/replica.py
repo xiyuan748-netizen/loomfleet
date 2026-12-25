@@ -277,6 +277,9 @@ def prepare(folder, destination, *, keep_project=False):
                 not state["jobs"].active() and not state["runs"].active(),
                 "Finish or cancel active tasks in the old hub before importing.",
             )
+        # A device grant is local to its original controller and project.
+        # The private phone profile is never part of the checkpoint.
+        state.pop("trusted_phone", None)
         state.update(
             project=old if keep_project else str(destination / "Project"),
             auto=False,

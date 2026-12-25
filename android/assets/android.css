@@ -148,3 +148,62 @@
   line-height: 1.55;
   font-size: 14px;
 }
+.paths {
+  margin: 10px 0 0;
+  font-size: 14px;
+}
+.paths div {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+.paths div:last-child {
+  padding-bottom: 0;
+}
+.paths dt {
+  color: var(--muted);
+}
+.paths dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.paths .good {
+  color: var(--teal);
+  font-weight: 600;
+}
+.switch-engine {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+}
+.android-page .switch-engine input {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+body.reconnecting #bar .live {
+  display: none;
+}
+#network-pause {
+  position: fixed;
+  z-index: 15;
+  inset-inline: 12px;
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  margin: auto;
+  max-width: 460px;
+  padding: 14px 16px;
+  background: var(--surface);
+  box-shadow: 0 3px 14px rgba(0, 0, 0, 0.15);
+  color: var(--brand-text);
+  border: 1px solid var(--brand-text);
+  border-radius: 14px;
+  text-align: center;
+  pointer-events: none;
+  font-size: 14px;
+  line-height: 1.5;
+}

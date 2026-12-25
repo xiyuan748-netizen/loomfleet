@@ -68,6 +68,11 @@ def cli(argv=None):
         "demo", help="Run an isolated, account-free network using synthetic data"
     )
     demo.add_argument("--workers", type=int, default=3)
+    demo.add_argument(
+        "--orders",
+        action="store_true",
+        help="Find two problems in four sample orders and verify the source on local workers",
+    )
     demo.add_argument("--rounds", type=int, default=1)
     demo.add_argument(
         "--burst",

@@ -395,8 +395,8 @@ def start(a, prepared=None, sample=False, *, phone=None):
             memory="",
             auto=bool(
                 mode in ("single", "team")
-                and phone.get("autonomous")
-                and autodelivery.enabled()
+                and phone.get("autonomous") is True
+                and autodelivery.phone_allowed(phone["ref"])
             ),
         )
         if mode not in ("recipe", "probe"):
@@ -755,7 +755,7 @@ def complete(j, raw):
             r["evidence"] = evidence
             schedule(r, "review", "复核全部成果")
     else:
-        check(type(x.get("ok")) == bool and summary, "无效审核意见")
+        check(type(x.get("ok")) is bool and summary, "无效审核意见")
         if not x["ok"]:
             if r["round"] >= 2:
                 stop(r, "复核未通过 · " + summary)
@@ -1106,6 +1106,10 @@ def admin(a):
         if endpoint:
             network.validate_host(endpoint)
         if str(root) != S["project"]:
+            if S.get("trusted_phone"):
+                from . import mobile_trust
+
+                mobile_trust.forget()
             S["grants"] = {}
             PROJECT_EPOCH = object()
         S.update(

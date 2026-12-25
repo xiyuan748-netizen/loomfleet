@@ -1,4 +1,4 @@
-// Direct data only. No media tracks, relay credentials or external ICE defaults.
+// Two separate invitation types. A direct offer cannot enable a relay.
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
 const signalLimit = 32768;
@@ -42,6 +42,31 @@ export async function invitation(text) {
       typeof offer.ref === "string" &&
       /^[a-f0-9]{32}$/.test(offer.ref),
   );
+  requireValue(Number.isSafeInteger(offer.expires));
+  const left = offer.expires - Date.now() / 1000;
+  requireValue(left > 0 && left < 300, "expired");
+  if (Object.hasOwn(offer, "relay")) {
+    const r = offer.relay;
+    requireValue(
+      !Object.hasOwn(offer, "sdp") &&
+        offer.stun === "" &&
+        offer.local === false &&
+        r &&
+        typeof r.url === "string" &&
+        r.url.length < 260 &&
+        /^wss:\/\/loomfleet(?:-[a-z0-9][a-z0-9-]{0,51}[a-z0-9]\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.workers\.dev|\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.[a-z]{2,63})\/v1$/.test(
+          r.url,
+        ) &&
+        typeof r.ticket === "string" &&
+        /^lf1\.[0-9a-f]{32}\.phone\.\d{10}\.[A-Za-z0-9_-]{86}$/.test(
+          r.ticket,
+        ) &&
+        r.ticket.split(".")[1] === offer.ref &&
+        typeof r.cert === "string" &&
+        /^[A-Za-z0-9_-]{160,1024}$/.test(r.cert),
+    );
+    return offer;
+  }
   requireValue(
     typeof offer.sdp === "string" &&
       offer.sdp.length < 24576 &&
@@ -59,9 +84,6 @@ export async function invitation(text) {
         ) &&
         Number(offer.stun.split(":").at(-1)) <= 65535),
   );
-  requireValue(Number.isSafeInteger(offer.expires));
-  const seconds = offer.expires - Date.now() / 1000;
-  requireValue(seconds > 0 && seconds < 300, "expired");
   const lines = offer.sdp.split(/\r?\n/);
   const media = lines.filter((l) => l.startsWith("m="));
   requireValue(
@@ -80,8 +102,10 @@ export async function invitation(text) {
   requireValue(!/\btyp relay\b/i.test(offer.sdp));
   return offer;
 }
-async function answer(ref, sdp) {
-  const json = JSON.stringify({ v: 1, ref, sdp });
+export async function answer(ref, sdp, cert) {
+  const json = JSON.stringify(
+    cert ? { v: 1, ref, relay_cert: cert } : { v: 1, ref, sdp },
+  );
   const bytes = await compress(
     encoder.encode(json),
     new CompressionStream("deflate"),
@@ -155,83 +179,7 @@ export class Link {
         );
       }
     };
-    pc.ondatachannel = async (event) => {
-      const c = event.channel;
-      if (
-        this.channel ||
-        c.label !== "loomfleet-phone-v1" ||
-        !c.ordered ||
-        c.maxRetransmits != null ||
-        c.maxPacketLifeTime != null
-      ) {
-        c.close();
-        this.end("invalid");
-        return;
-      }
-      this.channel = c;
-      c.binaryType = "arraybuffer";
-      c.onclose = () => this.end(this.leaving ? "left" : "revoked");
-      c.onerror = () => this.end("offline");
-      const pieces = [];
-      let count = 0;
-      c.onmessage = (e) => {
-        try {
-          if (e.data instanceof ArrayBuffer) {
-            requireValue(e.data.byteLength > 0 && e.data.byteLength <= 16384);
-            count += e.data.byteLength;
-            requireValue(count <= replyLimit && pieces.length < 1024);
-            pieces.push(new Uint8Array(e.data));
-            return;
-          }
-          requireValue(e.data === "." && count > 0);
-          const buffer = new Uint8Array(count);
-          let at = 0;
-          for (const x of pieces) {
-            buffer.set(x, at);
-            at += x.length;
-          }
-          pieces.length = 0;
-          count = 0;
-          const packet = JSON.parse(decoder.decode(buffer));
-          const call = this.pending.get(packet.id);
-          if (!call) return;
-          this.pending.delete(packet.id);
-          if (packet.body?.error) call.reject(new Error(packet.body.error));
-          else call.resolve(packet.body);
-        } catch {
-          this.end("invalid");
-        }
-      };
-      let up = false;
-      const connected = async () => {
-        if (up || this.closed) return;
-        up = true;
-        try {
-          const stats = await pc.getStats();
-          stats.forEach((r) => {
-            if (
-              r.type === "candidate-pair" &&
-              r.state === "succeeded" &&
-              (r.nominated || r.selected)
-            ) {
-              const types = [r.localCandidateId, r.remoteCandidateId].map(
-                (id) => stats.get(id)?.candidateType,
-              );
-              requireValue(!types.includes("relay"));
-            }
-          });
-          if (this.closed) return;
-          this.up = true;
-          this.candidates = [];
-          clearTimeout(this.timeout);
-          await opened();
-        } catch (err) {
-          this.end(err.message === "closed" ? "expired" : "offline");
-        }
-      };
-      c.onopen = connected;
-      if (c.readyState === "open") await connected();
-    };
+    pc.ondatachannel = (event) => this.attach(event.channel, opened, pc);
     // Local gathering needs a remote offer. Withhold the hub addresses
     // and end marker so scanning time does not consume the outbound ICE checks.
     this.candidates = [];
@@ -268,6 +216,85 @@ export class Link {
     this.missingMapping = Boolean(offer.stun && !sdp.includes(" typ srflx"));
     this.hostMissing = Boolean(offer.stun && !offer.sdp.includes(" typ srflx"));
     return answer(offer.ref, sdp);
+  }
+  // Both Android engines use this ordered channel and the same bounded framing.
+  async attach(c, opened, pc) {
+    if (
+      this.channel ||
+      c.label !== "loomfleet-phone-v1" ||
+      !c.ordered ||
+      c.maxRetransmits != null ||
+      c.maxPacketLifeTime != null
+    ) {
+      c.close();
+      this.end("invalid");
+      return;
+    }
+    this.channel = c;
+    c.binaryType = "arraybuffer";
+    c.onclose = () => this.end(this.leaving ? "left" : "revoked");
+    c.onerror = () => this.end("offline");
+    const pieces = [];
+    let count = 0;
+    c.onmessage = (e) => {
+      try {
+        if (e.data instanceof ArrayBuffer) {
+          requireValue(e.data.byteLength > 0 && e.data.byteLength <= 16384);
+          count += e.data.byteLength;
+          requireValue(count <= replyLimit && pieces.length < 1024);
+          pieces.push(new Uint8Array(e.data));
+          return;
+        }
+        requireValue(e.data === "." && count > 0);
+        const buffer = new Uint8Array(count);
+        let at = 0;
+        for (const x of pieces) {
+          buffer.set(x, at);
+          at += x.length;
+        }
+        pieces.length = 0;
+        count = 0;
+        const packet = JSON.parse(decoder.decode(buffer));
+        const call = this.pending.get(packet.id);
+        if (!call) return;
+        this.pending.delete(packet.id);
+        if (packet.body?.error) call.reject(new Error(packet.body.error));
+        else call.resolve(packet.body);
+      } catch {
+        this.end("invalid");
+      }
+    };
+    let up = false;
+    const connected = async () => {
+      if (up || this.closed) return;
+      up = true;
+      try {
+        if (pc) {
+          const stats = await pc.getStats();
+          stats.forEach((r) => {
+            if (
+              r.type === "candidate-pair" &&
+              r.state === "succeeded" &&
+              (r.nominated || r.selected)
+            ) {
+              const types = [r.localCandidateId, r.remoteCandidateId].map(
+                (id) => stats.get(id)?.candidateType,
+              );
+              requireValue(!types.includes("relay"));
+            }
+          });
+        }
+        if (this.closed) return;
+        this.up = true;
+        this.candidates = [];
+        clearTimeout(this.timeout);
+        await opened();
+      } catch (err) {
+        this.end(err.message === "closed" ? "expired" : "offline");
+      }
+    };
+    c.onopen = connected;
+    if (c.readyState === "open") await connected();
   }
   async startChecks() {
     if (this.started || this.up || this.closed) return;

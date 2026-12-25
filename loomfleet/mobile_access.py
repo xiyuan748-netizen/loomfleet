@@ -4,11 +4,32 @@ import hmac
 import re
 import secrets
 import time
+import weakref
 
 from . import mesh as m
 from . import mobile_tasks as tasks
+from . import mobile_trust
 
 PAIR_SECONDS = 180
+
+# Temporary approvals live only for the lifetime of a claimed session. All
+# lookups, rotations and revocations are serialized by the scheduler lock.
+_temporary = weakref.WeakSet()
+
+
+def allows_delivery(ref):
+    """Recheck desktop consent at dispatch, claim, review and commit."""
+    if mobile_trust.active(ref):
+        record = mobile_trust.restore()
+        return bool(record and record["scope"]["autonomous"] is True)
+    for access in list(_temporary):
+        access.expire()
+        if any(
+            s["ref"] == ref and s.get("autonomous") is True and s["models"]
+            for s in access.active.values()
+        ):
+            return True
+    return False
 
 
 def session_key(token, binding):
@@ -36,9 +57,32 @@ class Access:
         self.pending = {}
         self.approved = {}
         self.active = {}
+        self.enrollment = None
+        self.trusted_ref = ""
+
+    def resume(self, record, token, binding):
+        """Prepare a session accessible only through the pinned relay process."""
+        with m.LOCK:
+            phone = record["scope"]
+            m.check(
+                not self.window
+                and not self.active
+                and not self.approved
+                and record["root"] == self.root == m.S["project"]
+                and self.epoch is m.PROJECT_EPOCH
+                and mobile_trust.active(phone["ref"]),
+                "Phone trust ended.",
+            )
+            self.trusted_ref = phone["ref"]
+            self.active[session_key(token, binding)] = dict(
+                phone, deadline=None, receipts={}
+            )
 
     def expire(self):
         if self.epoch is not m.PROJECT_EPOCH or self.root != m.S["project"]:
+            self.close()
+            return
+        if self.trusted_ref and not mobile_trust.active(self.trusted_ref):
             self.close()
             return
         if time.monotonic() >= self.deadline or m.now() >= self.end:
@@ -71,6 +115,7 @@ class Access:
             self.end_window()
             self.active.clear()
             self.approved.clear()
+            self.enrollment = None
 
     def begin(self):
         self.expire()
@@ -115,7 +160,16 @@ class Access:
             ),
             "Disconnect a phone first.",
         )
-        session = tasks.authorize(data)
+        trust = data.get("trusted", False)
+        m.check(
+            type(trust) is bool
+            and (not trust or (self.enrollment and pending.get("device"))),
+            "Trust requires a compatible Android encrypted connection.",
+        )
+        session = tasks.authorize(data, trusted=trust)
+        session["trusted"] = trust
+        if trust:
+            session["device"] = pending["device"]
         seconds = session["hours"] * 3600
         session.update(
             name=pending["name"],
@@ -149,6 +203,8 @@ class Access:
                 for store in (self.approved, self.active):
                     for key, session in list(store.items()):
                         if session["ref"] == data.get("ref"):
+                            if session.get("trusted"):
+                                mobile_trust.forget(session["ref"])
                             del store[key]
                             m.event("Phone revoked · " + session["ref"])
                             m.save()
@@ -161,6 +217,10 @@ class Access:
                     ),
                 ),
                 pending=len(self.pending),
+                can_trust=bool(
+                    self.enrollment
+                    and any(p.get("device") for p in self.pending.values())
+                ),
                 sessions=[
                     {
                         k: item[k]
@@ -171,9 +231,11 @@ class Access:
                             "expires",
                             "last",
                             "models",
+                            "autonomous",
                             "manage",
                             "files",
                             "workers",
+                            "trusted",
                         )
                     }
                     for item in (*self.active.values(), *self.approved.values())
@@ -181,7 +243,13 @@ class Access:
             )
 
     def pair(self, data, binding, peer):
-        tasks.only(data, "name")
+        tasks.only(data, "name", *(("device",) if self.enrollment else ()))
+        device = data.get("device", "")
+        tasks.require(
+            isinstance(device, str)
+            and (not device or re.fullmatch("[A-Za-z0-9_-]{43}", device)),
+            "invalid",
+        )
         tasks.require(self.window, "closed")
         tasks.require(
             len(self.pending) < 12
@@ -201,7 +269,12 @@ class Access:
             code = f"{secrets.randbelow(10**8):08d}"
         token = secrets.token_urlsafe(32)
         key = session_key(token, binding)
-        self.pending[key] = dict(name=name.strip(), code=code, peer=peer)
+        self.pending[key] = {
+            "name": name.strip(),
+            "code": code,
+            "peer": peer,
+            "device": device,
+        }
         return dict(paired=False, code=code, remaining=self.end - m.now()), (
             token,
             PAIR_SECONDS + 90,
@@ -236,6 +309,8 @@ class Access:
                 return self.pair(data, binding, peer)
             key = session_key(token, binding)
             if op == "leave":
+                if key in self.active and self.active[key].get("trusted"):
+                    mobile_trust.forget(self.active[key]["ref"])
                 for store in (self.active, self.approved, self.pending):
                     store.pop(key, None)
                 return {"ok": True}, ("", 0)
@@ -250,8 +325,17 @@ class Access:
                 phone = self.approved[key]
                 tasks.require(phone["peer"] == peer, "unpaired")
                 result = tasks.board(phone, data)
+                if phone.get("trusted"):
+                    result["phone_grant"] = mobile_trust.enroll(
+                        phone, self.enrollment, phone["device"]
+                    )
+                    self.trusted_ref = phone["ref"]
+                    self.enrollment = None
+                    phone.pop("device", None)
                 rotated = secrets.token_urlsafe(32)
                 self.active[session_key(rotated, binding)] = self.approved.pop(key)
+                if phone.get("autonomous") and not phone.get("trusted"):
+                    _temporary.add(self)
                 return result, (
                     rotated,
                     max(1, phone["expires"] - m.now())

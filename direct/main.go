@@ -6,9 +6,12 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/xiyuan748-netizen/loomfleet/direct/internal/netpath"
+	"github.com/xiyuan748-netizen/loomfleet/direct/internal/securelink"
 	"io"
 	"net"
 	"os"
@@ -32,11 +35,19 @@ const (
 var denied = errors.New("invalid direct link message")
 
 type instruction struct {
-	Op     string          `json:"op"`
-	STUN   string          `json:"stun,omitempty"`
-	Local  bool            `json:"local,omitempty"`
-	SDP    string          `json:"sdp,omitempty"`
-	Result json.RawMessage `json:"result,omitempty"`
+	Identity    *securelink.LocalKey `json:"identity,omitempty"`
+	Remember    bool                 `json:"remember,omitempty"`
+	Relay       *securelink.Route    `json:"relay,omitempty"`
+	Ref         string               `json:"ref,omitempty"`
+	Cert        string               `json:"cert,omitempty"`
+	HubTicket   string               `json:"hub_ticket,omitempty"`
+	PhoneTicket string               `json:"phone_ticket,omitempty"`
+	Op          string               `json:"op"`
+	STUN        string               `json:"stun,omitempty"`
+	Local       bool                 `json:"local,omitempty"`
+	Details     bool                 `json:"details,omitempty"`
+	SDP         string               `json:"sdp,omitempty"`
+	Result      json.RawMessage      `json:"result,omitempty"`
 }
 
 type request struct {
@@ -125,6 +136,10 @@ func validateAnswer(sdp string, local bool) error {
 }
 
 func create(first instruction) (*webrtc.PeerConnection, error) {
+	return makePeer(first, nil, &netpath.Progress{})
+}
+
+func makePeer(first instruction, mux ice.UDPMux, progress *netpath.Progress) (*webrtc.PeerConnection, error) {
 	if first.Op != "offer" || !validSTUN(first.STUN) || (first.Local && first.STUN != "") {
 		return nil, denied
 	}
@@ -141,10 +156,15 @@ func create(first instruction) (*webrtc.PeerConnection, error) {
 	// Allow time to return to the phone and release the staged hub addresses.
 	// Keep retries inside the same signed-invitation ICE session.
 	settings.SetICEMaxBindingRequests(50)
-	settings.SetICETimeouts(9*time.Second, 30*time.Second, 3*time.Second)
+	settings.SetICETimeouts(7*time.Second, 120*time.Second, 2*time.Second)
+	if err := progress.Configure(&settings, mux != nil || first.Local); err != nil {
+		return nil, err
+	}
 	settings.SetSCTPMaxMessageSize(65536)
 	cfg := webrtc.Configuration{}
-	if first.STUN != "" {
+	if mux != nil {
+		settings.SetICEUDPMux(mux)
+	} else if first.STUN != "" {
 		cfg.ICEServers = []webrtc.ICEServer{{URLs: []string{first.STUN}}}
 	}
 	return webrtc.NewAPI(webrtc.WithSettingEngine(settings)).NewPeerConnection(cfg)
@@ -157,11 +177,28 @@ func run(input io.Reader, output io.Writer) error {
 	if err != nil {
 		return err
 	}
-	pc, err := create(first)
+	if first.Relay != nil {
+		return runRelay(scanner, output, first)
+	}
+	ctx, stopDiscovery := context.WithCancel(context.Background())
+	defer stopDiscovery()
+	var paths netpath.Routes
+	var shared ice.UDPMux
+	if first.Op == "offer" && !first.Local && first.STUN == netpath.Cloudflare {
+		paths = netpath.Discover(ctx, netpath.SystemSTUN, nil, 6*time.Second)
+		defer paths.Close()
+		shared = paths.Transport()
+		if shared == nil {
+			return errors.New("no route to STUN")
+		}
+	}
+	var progress netpath.Progress
+	pc, err := makePeer(first, shared, &progress)
 	if err != nil {
 		return err
 	}
 	defer pc.Close()
+	progress.Observe(pc)
 	channel, err := pc.CreateDataChannel(channelLabel, nil)
 	if err != nil {
 		return err
@@ -192,6 +229,7 @@ func run(input io.Reader, output io.Writer) error {
 			return
 		}
 		opened.Store(true)
+		stopDiscovery()
 		close(ready)
 	})
 	channel.OnClose(stop)
@@ -231,7 +269,14 @@ func run(input io.Reader, output io.Writer) error {
 	if description == nil || !strings.Contains(description.SDP, "a=candidate:") {
 		return errors.New("no_candidates")
 	}
-	if err = emit(notify{"event": "offer", "sdp": description.SDP, "reflexive": strings.Contains(description.SDP, " typ srflx")}); err != nil {
+	publicSDP := description.SDP
+	if shared != nil {
+		publicSDP, err = paths.Signal(publicSDP, true)
+		if err != nil {
+			return err
+		}
+	}
+	if err = emit(notify{"event": "offer", "sdp": publicSDP, "reflexive": strings.Contains(publicSDP, " typ srflx")}); err != nil {
 		return err
 	}
 	pipe := make(chan instruction)
@@ -252,11 +297,37 @@ func run(input io.Reader, output io.Writer) error {
 	defer stop()
 	expiry := time.NewTimer(200 * time.Second)
 	defer expiry.Stop()
+	changed := make(chan struct{})
+	if shared != nil {
+		go paths.Maintain(ctx, func() { close(changed) })
+	}
+	ticker := time.NewTicker(400 * time.Millisecond)
+	defer ticker.Stop()
 	answered := false
+	last := ""
 	for {
 		select {
 		case <-done:
 			return nil
+		case <-changed:
+			changed = nil
+			if !opened.Load() {
+				if first.Details {
+					_ = emit(notify{"event": "progress", "stage": "changed"})
+				}
+				return errors.New("endpoint changed")
+			}
+		case <-ticker.C:
+			if !answered || !first.Details {
+				continue
+			}
+			stage := progress.Check(pc, opened.Load())
+			if stage != last {
+				last = stage
+				if err = emit(notify{"event": "progress", "stage": stage}); err != nil {
+					return err
+				}
+			}
 		case <-expiry.C:
 			if !opened.Load() {
 				return errors.New("no_direct_path")

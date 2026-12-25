@@ -4,8 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from loomfleet import autodelivery
-from loomfleet import mobile_tasks
+from loomfleet import autodelivery, mobile_tasks
 
 
 def enable(m):
@@ -189,12 +188,13 @@ def test_mcp_waits_for_configured_verification(hub):
     assert (root / "patch.md").read_text() == "updated" and r["status"] == "done"
 
 
-def test_approved_phone_needs_owner_opt_in_at_pairing_and_dispatch(hub):
+def test_phone_requires_desktop_review_even_when_auto_is_enabled(hub):
     m = hub
     root = enable(m)
     local = m.conf()["local"]
     scope = mobile_tasks.authorize({"workers": [local], "files": [], "models": True})
-    assert scope["autonomous"]
+    assert not scope["autonomous"]
+    scope["autonomous"] = True  # A stale 0.5.6 scope cannot bypass review.
     r = m.S["runs"][
         m.start(
             {"mode": "single", "goal": "a small note", "workers": [local]}, phone=scope
@@ -203,11 +203,12 @@ def test_approved_phone_needs_owner_opt_in_at_pairing_and_dispatch(hub):
     assert not r["memory"] and r["phone_engines"] == {local: ["codex"]}
     finish(m, r, "work", edits={"phone.md": "mobile"})
     finish(m, r, "review", ok=True)
-    assert (
-        r["status"] == "done"
-        and r["merged"]
-        and (root / "phone.md").read_text() == "mobile"
-    )
+    assert r["status"] == "ready" and not (root / "phone.md").exists()
+    assert not r["auto"] and not r.get("autonomous")
+    assert m.S["auto"] and m.S["autonomous"]
+    m.admin({"op": "merge", "id": r["id"]})
+    assert r["merged"] and (root / "phone.md").read_text() == "mobile"
+    assert start(m)["autonomous"]
     m.S["autonomous"] = False
     r = m.S["runs"][
         m.start({"mode": "single", "goal": "other", "workers": [local]}, phone=scope)

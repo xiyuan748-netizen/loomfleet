@@ -28,6 +28,7 @@ import {
   directIntro,
   directLost,
   connectionNote,
+  checkProgress,
   confirmDirect,
   linkWizard,
   awaitingLink,
@@ -163,7 +164,7 @@ function intro(s) {
   const loopback =
     addresses.length &&
     addresses.every((ip) => ["127.0.0.1", "::1"].includes(ip));
-  return `${directIntro(s.direct_options)}<div class="phone-intro">${boxIcon("phone", "indigo")}<div><h3>${t("Connect on the same Wi-Fi", "连上同一个 Wi-Fi")}</h3><p>${accessNote}</p></div></div>
+  return `${s.last_direct_check ? hint(t("Last check · ", "上次连接 · ") + checkProgress(s.last_direct_check, true), "warn") : ""}${directIntro(s.direct_options)}<div class="phone-intro">${boxIcon("phone", "indigo")}<div><h3>${t("Connect on the same Wi-Fi", "连上同一个 Wi-Fi")}</h3><p>${accessNote}</p></div></div>
   ${addresses.length ? field(t("Hub address on your network", "局域网内的总控地址"), "phone-ip", `<select id="phone-ip">${addresses.map((a) => option(a, a)).join("")}</select>`) : hint(t("No private address found. Connect to your trusted Wi-Fi and reopen this panel.", "未找到内网地址。请连接可信的局域网，再打开这里。"), "warn")}
   ${maybe(loopback, hint(t("This test hub accepts connections from this computer only.", "这个测试总控只接受本机连接。"), "warn"))}
   <div class="phone-steps">
@@ -171,14 +172,27 @@ function intro(s) {
   <div>${icon("phone")}<span>${t("Scan with your phone, then enter its code here to choose files and permissions.", "手机扫码，把手机显示的配对码填回电脑，选择文件与权限。")}</span></div>
   <div>${icon("lock")}<span>${t("Access ends on expiry, project change, hub restart or manual disconnection.", "到期、切换项目、重启总控或手动断开都会结束授权。")}</span></div></div>${routeOptions(s)}`;
 }
+function trustedStage(s) {
+  if (
+    s.sessions?.some((p) => p.trusted) &&
+    ["interrupted", "relay_wait"].includes(s.stage)
+  )
+    return t(
+      "Waiting for the trusted phone · reconnects automatically",
+      "等待受信任手机上线 · 将自动重连",
+    );
+  return checkProgress(s.stage);
+}
 function sessions(s) {
-  return `<div class="phone-intro">${boxIcon("phone", "green")}<div><h3>${t("Connected phones", "已授权的手机")} · ${s.sessions.length}</h3>${s.direct ? routeSummary(s) + `<p>${t("Keep the Android app open. If you change networks or lose the connection, pair again.", "请保持安卓客户端打开。切换网络或断线后，需重新配对。")}</p>` : `<p>${accessNote}</p>`}</div></div>
+  const trusted = s.sessions.some((p) => p.trusted);
+  return `<div class="phone-intro">${boxIcon("phone", "green")}<div><h3>${t("Connected phones", "已授权的手机")} · ${s.sessions.length}</h3>${s.direct ? routeSummary(s) + `<p id="direct-live" role="status">${h(trustedStage(s))}</p><p>${trusted ? t("Closing the app or changing networks keeps the same access. Revoke it here if you lose the phone.", "关闭应用、切换网络或重启总控后，手机会按原权限自动登录。手机丢失时，请在这里撤销信任。") : t("Temporary access. Keep the app open. Pair again after the session ends.", "本次为临时授权。请保持应用打开，会话结束后需重新配对。")}</p>` : `<p>${accessNote}</p>`}</div></div>
   <div class="phone-sessions">${s.sessions
     .map(
       (p) => `<article>
-  <div class="between"><div><b>${h(p.name)}</b><p>${h(p.peer)} · ${p.expires === null ? t("Until disconnect or hub restart", "断开或重启总控时失效") : t("Until ", "有效至 ") + h(timestamp(p.expires))}</p></div>
-  ${button(t("Disconnect", "断开"), "phone-revoke", "x", "small text-danger", p.ref)}</div>
+  <div class="between"><div><b>${h(p.name)}</b><p>${h(p.peer)} · ${p.trusted ? t("Trusted until revoked or the project changes", "已信任 · 撤销或切换项目后失效") : p.expires === null ? t("Until disconnect or hub restart", "断开或重启总控时失效") : t("Until ", "有效至 ") + h(timestamp(p.expires))}</p></div>
+  ${button(p.trusted ? t("Revoke trust", "撤销信任") : t("Disconnect", "断开"), "phone-revoke", "x", "small text-danger", p.ref)}</div>
   <details><summary>${p.workers.length} ${t("workers", "台设备")} · ${p.files.length} ${t("files", "个文件")} · ${p.models ? t("Agents allowed", "允许调用 Agent") : t("Local tools only", "仅本地工具")}</summary>
+  ${p.autonomous ? `<p>${t("Automatic delivery allowed when enabled in this workspace.", "已授权自主交付，随工作区开关生效。")}</p>` : ""}
   <p>${p.manage ? t("May view results and control tasks in this project.", "可查看和控制当前项目的任务。") : t("Only tasks sent by this phone session.", "仅可控制此次连接创建的任务。")}</p>
   <p>${p.workers.map((id) => h(nodeName(id))).join(" · ")}</p>
   ${maybe(p.files.length, `<pre class="raw">${h(p.files.join("\n"))}</pre>`)}<small>${t("Connection", "连接编号")} · ${h(p.ref)}</small></details>
@@ -215,17 +229,23 @@ function pairing(s) {
   ]
     .filter((n) => !maximum || n <= maximum)
     .map((n) =>
-      option(n, n + t(n === 1 ? " hour" : " hours", " 小时"), n === 8),
+      option(
+        n,
+        n + t(n === 1 ? " hour" : " hours", " 小时"),
+        !s.can_trust && n === 8,
+      ),
     )
     .join(
       "",
-    )}${option("custom", t("Custom", "自定义"))}${maximum ? "" : option("session", t("Until disconnect", "直至断开"))}</select></div>
+    )}${s.can_trust ? option("trusted", t("Trust this phone", "信任此手机"), true) : ""}${option("custom", t("Custom", "自定义"))}${maximum ? "" : option("session", t("Until disconnect", "直至断开"))}</select></div>
+  ${s.can_trust ? `<div id="trust-help">${hint(t("Automatically reconnects after switching networks or restarting either device. This grant lasts until revoked or the project changes. A timed selection is temporary.", "切网或重开应用后自动连接。此项长期有效，直到撤销信任或切换项目。若只想临时使用，请改选授权时长。"))}</div>` : ""}
   <div id="custom-phone" hidden>${field(t("Hours", "小时数"), "phone-custom", `<input type="number" min="1" max="${maximum || 50000000}" value="1" required disabled id="phone-custom">`)}</div>
   <details><summary>${t("Workers", "可派单设备")} · <span id="phone-worker-count">${nodes.length}</span> / ${nodes.length}</summary><div class="choices">${nodes.map(workerChoice).join("")}</div></details>
   <details id="phone-pick"><summary>${t("Share files", "授权文件")} · <span id="phone-file-count">0</span> / ${ctx.board.limits.files || "∞"}</summary>
   <p>${t("These paths can be read again for new tasks, including later changes.", "后续任务可重新读取所选路径，包含之后的内容变化。")} ${h(stem(ctx.board.project))}</p>
   <div id="phone-picker"></div></details>
-  <label class="check"><input type="checkbox" id="phone-models" ${modelOptions ? "" : "disabled"}><span>${t("Allow Agent tasks", "允许调用电脑上的 Agent")}<small>${modelOptions ? (ctx.board.autonomous ? t("Agents may send selected text to providers, incur costs and automatically apply reviewed changes without further prompts.", "Agent 可发送所选文本、使用模型额度，并在复核通过后自动写入，不再逐项确认。") : t("Providers may receive selected text and charge your account. File changes require desktop approval.", "服务商可能接收所选文本并计费。文件修改仍需在电脑确认。")) : t("Enable an Agent on a worker first. The phone can already run local tools.", "如需启用，请先在执行设备上配置 Agent。手机仍可使用本地工具。")}</small></span></label>
+  <label class="check"><input type="checkbox" id="phone-models" ${modelOptions ? "" : "disabled"}><span>${t("Allow Agent tasks", "允许调用电脑上的 Agent")}<small>${modelOptions ? t("Providers may receive selected text and charge your account. File changes require your approval by default.", "服务商可能接收所选文本并计费。文件修改默认在电脑确认。") : t("Enable an Agent on a worker first. The phone can already run local tools.", "如需启用，请先在执行设备上配置 Agent。手机仍可使用本地工具。")}</small></span></label>
+  ${ctx.board.autonomous && modelOptions ? `<label class="check"><input type="checkbox" id="phone-delivery" disabled><span>${t("Allow automatic delivery for this phone", "允许此手机自主交付")}<small>${t("Agent tasks can create files and update selected text after review. Skip per-task cost prompts. Requires Agent access.", "授权 Agent 后可选。复核通过后可新增文件或更新已选文本，不再逐单确认费用和写入。")}</small></span></label>` : ""}
   <label class="check"><input type="checkbox" id="phone-manage"><span>${t("Control other tasks in this project", "管理当前项目的其他任务")}<small>${t("Includes names, results, pausing and cancellation. Off by default. No access to hub settings.", "可看任务名称和结果、暂停或取消任务。默认只管理本次手机派单，不能改总控设置。")}</small></span></label>
   </div></form>`;
 }
@@ -281,9 +301,11 @@ async function approve() {
     workers: selected("pworker"),
     files: selected("pfile"),
     models: $("#phone-models").checked,
+    allow_delivery: $("#phone-delivery")?.checked === true,
     manage: $("#phone-manage").checked,
+    trusted: duration === "trusted",
     hours:
-      duration === "session"
+      duration === "session" || duration === "trusted"
         ? 0
         : Number(duration === "custom" ? $("#phone-custom").value : duration),
     until_disconnect: duration === "session",
@@ -301,6 +323,7 @@ async function approve() {
       ),
     );
   if (
+    payload.trusted ||
     payload.until_disconnect ||
     payload.models ||
     payload.manage ||
@@ -309,15 +332,28 @@ async function approve() {
     const msg = [
       payload.workers.length + t(" workers", " 台设备"),
       payload.files.length + t(" shared files", " 个授权文件"),
-      payload.until_disconnect
+      payload.trusted
         ? t(
-            "Until disconnect, revocation, project change or hub restart",
-            "直至断开、撤销、切换项目或重启总控",
+            "Trust this phone until revoked or the project changes, including after restarts",
+            "信任此手机，重启后仍可登录，直到撤销或切换项目",
           )
-        : payload.hours + t(" h", " 小时"),
-      payload.models
-        ? t("Agent tasks may incur costs", "允许调用 Agent，可能产生费用")
-        : "",
+        : payload.until_disconnect
+          ? t(
+              "Until disconnect, revocation, project change or hub restart",
+              "直至断开、撤销、切换项目或重启总控",
+            )
+          : payload.hours + t(" h", " 小时"),
+      payload.allow_delivery
+        ? t(
+            "Agents can spend model budget and apply reviewed changes without further prompts",
+            "允许 Agent 使用模型额度并自动合并复核通过的修改，后续不再逐项确认",
+          )
+        : payload.models
+          ? t(
+              "Agent tasks may incur costs. Approve file changes on the computer.",
+              "允许调用 Agent，可能产生费用。文件写入由电脑确认",
+            )
+          : "",
       payload.manage
         ? t(
             "Can view and stop existing tasks in this project",
@@ -357,9 +393,14 @@ function watchDirect(s, sheet) {
       const live = await api("mobile_status");
       if (!active()) return;
       const progress = $("#direct-progress");
+      if (live.stage) s.stage = live.stage;
+      const badge = $("#direct-live");
+      if (badge && live.stage && live.direct)
+        badge.textContent = trustedStage(live);
       if (progress && live.phase === "connecting")
         progress.textContent =
-          t("Direct checks · ", "正在尝试直连 · ") +
+          checkProgress(live.stage) +
+          " · " +
           live.elapsed +
           t(" s · retries enabled", " 秒 · 已启用自动重试");
       if (
@@ -376,11 +417,10 @@ function watchDirect(s, sheet) {
             s.phase === "connecting"
               ? connectionNote(s) +
                   " · " +
-                  t(
-                    "No handshake completed. Check the phone confirmation and both networks. No relay used.",
-                    "未完成握手。请检查手机确认步骤及两端网络，未使用中转。",
-                  )
-              : directLost,
+                  checkProgress(live.last_direct_check || s.stage, true)
+              : s.via === "cloudflare"
+                ? t("Encrypted relay session ended.", "加密中转会话已结束。")
+                : directLost,
             true,
           );
         ctx.refresh().catch(() => {});
@@ -397,7 +437,18 @@ function display(s) {
   resetPairing();
   state = s;
   let body, foot;
-  if (!s.enabled) {
+  if (!s.enabled && s.trust_unavailable) {
+    body = hint(
+      t(
+        "A trusted phone is saved but its secure link could not start. Check the relay and local key file or revoke trust.",
+        "已保存受信任手机，暂时无法启动加密连接。请检查中转和本机密钥文件，也可撤销后重新配对。",
+      ),
+      "warn",
+    );
+    foot =
+      button(t("Revoke trust", "撤销信任"), "phone-stop", "x", "text-danger") +
+      button(t("Close", "关闭"), "close");
+  } else if (!s.enabled) {
     body = intro(s);
     foot =
       button(t("Close", "关闭"), "close") +
@@ -414,7 +465,13 @@ function display(s) {
     foot =
       button(t("Cancel pairing", "取消配对"), "phone-cancel") +
       (s.phase === "offer"
-        ? submit(t("Connect", "开始直连"), "return-direct", "link")
+        ? submit(
+            s.via === "cloudflare"
+              ? t("Connect securely", "开始加密连接")
+              : t("Connect", "开始直连"),
+            "return-direct",
+            "link",
+          )
         : "");
   } else if (s.window) {
     body = pairing(s);
@@ -465,10 +522,19 @@ function display(s) {
   }
   if ($("#approve-phone")) {
     $("#phone-hours").onchange = () => {
+      if ($("#trust-help"))
+        $("#trust-help").hidden = $("#phone-hours").value !== "trusted";
       $("#custom-phone").hidden = $("#phone-custom").disabled =
         $("#phone-hours").value !== "custom";
     };
     $("#phone-pick").ontoggle = files;
+    const delivery = $("#phone-delivery");
+    if (delivery) {
+      $("#phone-models").addEventListener("change", (e) => {
+        delivery.disabled = !e.target.checked;
+        if (delivery.disabled) delivery.checked = false;
+      });
+    }
     $("#approve-phone").onchange = () =>
       ($("#phone-worker-count").textContent = selected("pworker").length);
     $("#phone-code").oninput = (e) =>
@@ -513,6 +579,10 @@ async function command(op, data = {}, fromSheet = false) {
         "找不到可用于直连的网络地址。",
       ),
       "Direct connection ended.": directLost,
+      "Encrypted relay unavailable.": t(
+        "Encrypted relay unavailable. Check the local settings.",
+        "加密中转不可用，请检查本机配置。",
+      ),
       "Pairing code did not match. Check your phone.": t(
         "Check the code displayed on your phone.",
         "配对码不匹配，请核对手机上的数字。",
@@ -540,6 +610,29 @@ async function command(op, data = {}, fromSheet = false) {
   if (op !== "mobile_status") await ctx.refresh();
 }
 on("phone", () => command("mobile_status"));
+on("phone-relay", async (_, btn) => {
+  const host = state.direct_options?.relay_host;
+  if (
+    !host ||
+    !(await confirmDialog(
+      t("Create a 3-minute relay invitation?", "创建 3 分钟加密中转邀请？"),
+      t(
+        "Use only an approved network. Cloudflare sees the endpoints, duration and traffic size. Device certificates protect task content. Keep the invitation private. ",
+        "请仅在获准的网络使用。Cloudflare 可看到两端地址、连接时长和流量大小。设备间加密保护任务内容。请勿分享邀请。",
+      ) + host,
+      t("Create invitation", "生成邀请"),
+    )) ||
+    !btn.isConnected ||
+    !$("#sheet").open
+  )
+    return;
+  btn.disabled = true;
+  try {
+    await command("mobile_direct", { via: "cloudflare" });
+  } finally {
+    if (btn.isConnected) btn.disabled = false;
+  }
+});
 on("phone-direct", async (_, btn) => {
   if (
     (await confirmDirect(state.direct_options)) &&
@@ -593,11 +686,19 @@ on("phone-remote", async () => {
 });
 on("phone-cancel", () => command("mobile_cancel", { window: state.window }));
 on("phone-revoke", async (ref) => {
+  const trusted = state.sessions?.some((p) => p.ref === ref && p.trusted);
   if (
     await confirmDialog(
-      t("Disconnect this phone?", "断开这部手机？"),
-      revokeNote,
-      t("Disconnect", "确认断开"),
+      trusted
+        ? t("Revoke trust for this phone?", "撤销这部手机的信任？")
+        : t("Disconnect this phone?", "断开这部手机？"),
+      trusted
+        ? t(
+            "Automatic sign-in ends. Future connections require pairing. Submitted tasks will continue.",
+            "自动登录将失效，再次连接需要重新配对。已提交的任务继续执行。",
+          )
+        : revokeNote,
+      trusted ? t("Revoke trust", "撤销信任") : t("Disconnect", "确认断开"),
       true,
     )
   )

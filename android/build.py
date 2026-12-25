@@ -11,6 +11,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+from native import TARGETS, build_native
+
 APP = Path(__file__).resolve().parent
 BASE = APP.parent
 LIBRARY = (
@@ -23,12 +25,12 @@ def run(*args):
     subprocess.run([os.fspath(v) for v in args], check=True)
 
 
-def assets(dest):
+def assets(dest, notices_extra=""):
     static = BASE / "loomfleet/static"
     dest.mkdir()
     for item in ("ui.js", "phone.js", "phone.css", "app.css", "mark.svg"):
         shutil.copyfile(static / item, dest / item)
-    for item in ("android.js", "android.css", "transport.js"):
+    for item in ("android.js", "android.css", "transport.js", "native.js"):
         shutil.copyfile(APP / "assets" / item, dest / item)
     page = (static / "phone.html").read_text(encoding="utf-8")
     page = page.replace(
@@ -46,6 +48,8 @@ def assets(dest):
             "\n\nZXing Core 3.5.4\nCopyright ZXing authors\nhttps://github.com/zxing/zxing\n\n"
         )
         + (APP / "ZXING.LICENSE").read_text(encoding="utf-8")
+        + "\n\n"
+        + notices_extra
     )
     (dest / "licenses.js").write_text(
         "window.loomfleetNotices=" + json.dumps(notices) + ";\n", encoding="utf-8"
@@ -72,7 +76,10 @@ def build(opts, tmp):
             'package="dev.loomfleet.phone"', 'package="dev.loomfleet.phone.lab"'
         )
     (tmp / "AndroidManifest.xml").write_text(manifest, encoding="utf-8")
-    assets(tmp / "assets")
+    libraries, extra = {}, ""
+    if opts.ndk:
+        libraries, extra = build_native(opts.ndk, tmp, opts.abi or list(TARGETS))
+    assets(tmp / "assets", extra)
     run(bt / "aapt2", "compile", "--dir", APP / "res", "-o", tmp / "res.zip")
     run(
         bt / "aapt2",
@@ -131,6 +138,12 @@ def build(opts, tmp):
     with zipfile.ZipFile(
         tmp / "base.apk", "a", compression=zipfile.ZIP_DEFLATED
     ) as archive:
+        for name, libfile in sorted(libraries.items()):
+            archive.writestr(
+                zipfile.ZipInfo(name, (2025, 1, 1, 0, 0, 0)),
+                libfile.read_bytes(),
+                compress_type=zipfile.ZIP_DEFLATED,
+            )
         for path in sorted((tmp / "dex").glob("classes*.dex")):
             info = zipfile.ZipInfo(path.name, (2025, 1, 1, 0, 0, 0))
             archive.writestr(
@@ -166,6 +179,13 @@ def build(opts, tmp):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--sdk", type=Path, required=True)
+    p.add_argument("--ndk", type=Path, help="Android NDK for native STUN and WebRTC")
+    p.add_argument(
+        "--abi",
+        choices=TARGETS,
+        action="append",
+        help="Native ABI for single-device tests",
+    )
     p.add_argument("--zxing", type=Path, help="Verified local ZXing Core 3.5.4 jar")
     p.add_argument("--keystore", type=Path)
     p.add_argument("--alias", default="loomfleet")
@@ -174,6 +194,8 @@ def main():
     )
     p.add_argument("--out", type=Path, required=True)
     opts = p.parse_args()
+    if opts.abi and (not opts.qa or not opts.ndk):
+        p.error("Choose an ABI only with --qa and --ndk.")
     if opts.qa and not opts.out.name.endswith("-lab.apk"):
         p.error("A test file must end in -lab.apk.")
     with tempfile.TemporaryDirectory() as t:

@@ -1,0 +1,13 @@
+{
+  "name": "loomfleet-choose-a-unique-name",
+  "main": "worker.js",
+  "compatibility_date": "2026-04-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "vars": { "ACCESS_PUBLIC_KEY": "REPLACE_WITH_PUBLIC_KEY_ONLY" },
+  "durable_objects": {
+    "bindings": [{ "name": "MATCH", "class_name": "PhonePair" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PhonePair"] }]
+}

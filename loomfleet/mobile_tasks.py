@@ -36,7 +36,7 @@ def subset(items, allowed):
     )
 
 
-def authorize(data):
+def authorize(data, *, trusted=False):
     """The local operator alone can choose a scope. Pin worker IDs and model names."""
     nodes = m.S["nodes"]
     files = data.get("files", [])
@@ -45,20 +45,37 @@ def authorize(data):
     manage = data.get("manage", False)
     policy = m.limits.current(m.S)
     maximum = policy["phone_hours"] or m.limits.DATE_HOURS
-    hours = data.get("hours", min(8, maximum))
-    m.check(
-        type(hours) is int
-        and (
-            1 <= hours <= maximum
-            or (
-                hours == 0
-                and not policy["phone_hours"]
-                and data.get("until_disconnect") is True
-            )
-        ),
-        "Choose a duration allowed by the hub.",
-    )
+    hours = data.get("hours", 0 if trusted else min(8, maximum))
+    if trusted:
+        # A separate, explicitly confirmed device grant, never inferred from
+        # a zero-hour temporary session or a request made by a phone.
+        m.check(
+            data.get("trusted") is True
+            and type(hours) is int
+            and hours == 0
+            and not data.get("until_disconnect"),
+            "Choose trusted access or temporary access.",
+        )
+    else:
+        m.check(
+            type(hours) is int
+            and (
+                1 <= hours <= maximum
+                or (
+                    hours == 0
+                    and not policy["phone_hours"]
+                    and data.get("until_disconnect") is True
+                )
+            ),
+            "Choose a duration allowed by the hub.",
+        )
     m.check(type(models) is bool and type(manage) is bool, "Select permissions.")
+    allow_delivery = data.get("allow_delivery", False)
+    m.check(
+        type(allow_delivery) is bool
+        and (not allow_delivery or (models and autodelivery.enabled())),
+        "Automatic delivery needs model access and the matching workspace setting.",
+    )
     m.check(
         workers
         and subset(workers, nodes)
@@ -93,7 +110,7 @@ def authorize(data):
         workers=list(workers),
         files=list(files),
         models=models,
-        autonomous=models and autodelivery.enabled(),
+        autonomous=allow_delivery,
         engines=engines,
         manage=manage,
         hours=hours,
@@ -214,6 +231,7 @@ def board(phone, data):
     limits = budget.report(m.S)
     return dict(
         paired=True,
+        trusted=bool(phone.get("trusted")),
         name=phone["name"],
         ref=phone["ref"],
         expires=phone["expires"],
@@ -225,7 +243,7 @@ def board(phone, data):
         if phone["models"]
         else None,
         models=phone["models"],
-        autonomous=bool(phone.get("autonomous") and autodelivery.enabled()),
+        autonomous=phone.get("autonomous") is True and autodelivery.enabled(),
         manage=phone["manage"],
         files=[dict(name=p, text=m.valid(p)) for p in phone["files"]],
         runs=[summary(phone, r) for r in rows],
@@ -289,6 +307,18 @@ def receipt(phone, data):
         old, rid = phone["receipts"][nonce]
         require(old == digest, "duplicate")
         return digest, rid
+    if phone.get("trusted"):
+        # A lost response may outlive a process. Store the idempotency receipt
+        # atomically with the task so even a restart cannot enqueue it twice.
+        old = m.DB.execute(
+            """SELECT uid, json_extract(payload, '$.phone_digest') FROM records
+               WHERE kind='runs' AND json_extract(payload,'$.phone')=?
+               AND json_extract(payload,'$.phone_nonce')=? LIMIT 1""",
+            (phone["ref"], nonce),
+        ).fetchone()
+        if old:
+            require(old[1] == digest.hex(), "duplicate")
+            return digest, old[0]
     return digest, None
 
 
@@ -312,6 +342,10 @@ def start(authorize_again, data):
                 rid = console.sample(workers=params["workers"], phone=phone)
             else:
                 rid = m.start(params, prepared=prepared, phone=phone)
+            if phone.get("trusted"):
+                m.S["runs"][rid].update(
+                    phone_nonce=data["nonce"], phone_digest=digest.hex()
+                )
             phone["receipts"][data["nonce"]] = (digest, rid)
             m.event("Phone · " + phone["ref"] + " · " + rid)
             m.save()

@@ -292,6 +292,7 @@ function home() {
     ${icon("wifi", 22)}<span>${(workers.slice(0, 3).length ? workers.slice(0, 3) : [["", {}]]).map(([, n]) => `<i class="${n.online ? "up" : ""}">${icon("devices", 22)}</i>`).join("")}</span></button></div>
     <div class="shortcuts">${[primary, tools].map(([key, name, ico]) => button(name, "create", ico, "quick-action", key)).join("")}</div>
   </div>
+  ${maybe(state.trusted && globalThis.loomfleetDirect?.storageFailed, hint(t("Could not save a sign-in key. This session still works. Revoke trust on the computer and pair again.", "未能在本机保存登录密钥。本次连接可继续使用，请在电脑撤销信任后重新配对。"), "warn"))}
   ${maybe(state.paused, hint(t("The hub paused dispatch. New tasks will wait.", "电脑总控已暂停派发。新任务会排队。"), "warn"))}
   <section class="phone-history"><div class="between"><h2>${state.manage ? t("Project tasks", "项目任务") : t("My tasks", "我的任务")}</h2>${iconBtn(t("Refresh", "刷新"), "sync", "refresh")}</div>
   ${state.runs.length ? `<div class="work-list">${state.runs.map(row).join("")}</div>` : `<div class="empty-work">${boxIcon("tasks", "teal")}<h3>${t("Ready for your first task", "可以开始派单了")}</h3><p>${t("Try a sample order check. It uses no project data or model steps.", "先用示例订单试跑，无需项目文件，不消耗模型额度。")}</p>${button(t("Check sample orders", "检查示例订单"), "create", "run", "primary", "sample")}</div>`}
@@ -323,9 +324,11 @@ function devices() {
     [t("Device", "本机"), state.name],
     [
       t("Access ends", "到期时间"),
-      state.expires === null
-        ? t("On disconnect or hub restart", "断开或重启总控时")
-        : timestamp(state.expires),
+      state.trusted
+        ? t("On revocation or project change", "撤销信任或切换项目时")
+        : state.expires === null
+          ? t("On disconnect or hub restart", "断开或重启总控时")
+          : timestamp(state.expires),
     ],
     [t("Shared files", "授权文件"), String(state.files.length)],
     [
@@ -352,7 +355,7 @@ function devices() {
     .map(([key, v]) => `<div><dt>${key}</dt><dd>${h(v)}</dd></div>`)
     .join("")}</dl>
   <small>${t("Change permissions by pairing again on the hub.", "如需变更权限，请在电脑上重新配对。")}</small></section>
-  ${button(t("Disconnect this phone", "断开此手机"), "leave", "logout", "text-danger wide")}`;
+  ${button(state.trusted ? t("Forget this computer", "解除信任并断开") : t("Disconnect this phone", "断开此手机"), "leave", "logout", "text-danger wide")}`;
 }
 
 const freeModes = {
@@ -516,13 +519,15 @@ function explain() {
         ),
       );
     tips.push(
-      state.autonomous ? t(
-        "The hub applies approved changes automatically. Review and repair can incur model charges.",
-        "总控将在复核通过后自动合并。复核和修正可能产生模型费用。"
-      ) : t(
-        "A task can use several model steps. Approval to write files stays on the computer.",
-        "任务可能使用多个模型步骤，文件写入仍需在电脑上确认。",
-      ),
+      state.autonomous
+        ? t(
+            "The hub applies approved changes automatically. Review and repair can incur model charges.",
+            "总控将在复核通过后自动合并。复核和修正可能产生模型费用。",
+          )
+        : t(
+            "A task can use several model steps. Approval to write files stays on the computer.",
+            "任务可能使用多个模型步骤，文件写入仍需在电脑上确认。",
+          ),
     );
   }
   $("#dispatch-summary").innerHTML = tips.length
@@ -620,7 +625,8 @@ async function submit() {
         "已配置的 Agent 可能将数据发送给服务商并产生费用，包括复核和重试。",
       ),
     ].join(" · ");
-    if (!state.autonomous &&
+    if (
+      !state.autonomous &&
       !(await confirmAction(
         t("Use the computer's Agent?", "调用电脑上的 Agent？"),
         msg,
@@ -667,10 +673,15 @@ function detail(r) {
             ),
           )
         : r.merged && r.autonomous && !r.reverted
-          ? hint(t("Agent review passed and the hub applied the changes.", "Agent 复核通过，总控已自动合并。"))
-        : working && explain
-          ? hint(explain)
-          : "";
+          ? hint(
+              t(
+                "Agent review passed and the hub applied the changes.",
+                "Agent 复核通过，总控已自动合并。",
+              ),
+            )
+          : working && explain
+            ? hint(explain)
+            : "";
   const review =
     r.review && r.review !== r.summary
       ? `<details><summary>${t("Review notes", "复核意见")}</summary><p class="answer">${h(r.review)}</p></details>`
@@ -857,7 +868,8 @@ function problem(error) {
   } else if (error.message === "offline") {
     status.hidden = false;
     status.textContent = message;
-    if (!state && !pendingCode) pairPage();
+    if (!state && !pendingCode && !globalThis.loomfleetDirect?.remembered)
+      pairPage();
   } else notify(message);
 }
 function poll(delay) {
@@ -995,16 +1007,32 @@ const actions = {
     if (
       state &&
       !(await confirmAction(
-        t("Disconnect this phone?", "断开这部手机？"),
-        t(
-          "Submitted tasks continue. Reconnecting requires a new pairing on the computer.",
-          "已提交的任务会继续。再次连接需要在电脑上重新配对。",
-        ),
+        state.trusted
+          ? t("Forget this computer?", "解除信任并断开？")
+          : t("Disconnect this phone?", "断开这部手机？"),
+        state.trusted && globalThis.loomfleetDirect?.recovering
+          ? t(
+              "Offline. This removes the key from this phone only. Revoke the phone on the computer before pairing again. Submitted tasks continue.",
+              "当前离线，只能删除手机上的密钥。重新配对前，请在电脑「手机控制」中撤销旧授权。已提交的任务继续运行。",
+            )
+          : t(
+              "Submitted tasks continue. Reconnecting requires a new pairing on the computer.",
+              "已提交的任务会继续。再次连接需要在电脑上重新配对。",
+            ),
         t("Disconnect", "确认断开"),
         true,
       ))
     )
       return;
+    if (state?.trusted && globalThis.loomfleetDirect?.remembered) {
+      if (!window.Handset.forget()) throw new Error("offline");
+      try {
+        await api("leave");
+      } finally {
+        globalThis.loomfleetDirect.end("left");
+      }
+      return;
+    }
     await api("leave");
     if (globalThis.loomfleetDirect) {
       globalThis.loomfleetDirect.end("left");
@@ -1047,6 +1075,8 @@ document.addEventListener("visibilitychange", () => {
   clearTimeout(timer);
   if (!document.hidden) refresh();
 });
+if (globalThis.loomfleetDirect)
+  globalThis.loomfleetDirect.reloadBoard = refresh;
 window.addEventListener("online", refresh);
 window.addEventListener("pageshow", (e) => {
   if (e.persisted) refresh();

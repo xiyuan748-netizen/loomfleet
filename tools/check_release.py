@@ -28,6 +28,8 @@ PRIVATE = {
     "hub.key",
     "hub.pem",
     "node.json",
+    "phone-trust.json",
+    "phone-relay.json",
     "settings.json",
     "direct_url.json",
     "pre-v3.sqlite",
@@ -141,7 +143,7 @@ def check(path, source, private):
     if android:
         for item in ("ui.js", "phone.js", "app.css", "phone.css", "mark.svg"):
             need["assets/" + item] = source["static/" + item]
-        for item in ("android.js", "transport.js", "android.css"):
+        for item in ("android.js", "native.js", "transport.js", "android.css"):
             need["assets/" + item] = (ROOT / "android/assets" / item).read_bytes()
         transport = {
             "AndroidManifest.xml",
@@ -160,7 +162,7 @@ def check(path, source, private):
         }
     elif path.name == SOURCE:
         for pattern in (
-            "direct/*.go",
+            "direct/**/*.go",
             "direct/go.*",
             "android/**/*.java",
             "android/**/*.xml",

@@ -7,7 +7,7 @@ import time
 from aiohttp import web
 
 from . import mesh as m
-from . import mobile_direct, mobile_tls
+from . import mobile_direct, mobile_tls, mobile_trust
 from .mobile_access import Access
 from .mobile_tasks import Denied
 from .server import decode, listener, response
@@ -153,19 +153,26 @@ class Service:
 
     def __init__(self):
         self.lock = asyncio.Lock()
+        self.last_check = None
+        self.retry_at = 0
         self.runner = self.access = self.identity = None
 
-    async def _start_direct(self):
+    async def _start_direct(self, via="direct", record=None):
         with m.LOCK:
             access = Access()
-            access.begin()
-        link = mobile_direct.Direct(access)
+            if not record:
+                access.begin()
+        link = mobile_direct.Direct(access, via=via)
         try:
-            await link.start()
+            if record:
+                await link.start(record)
+            else:
+                await link.start()
         except BaseException:
             await asyncio.to_thread(access.close)
             await link.cleanup()
             raise
+        self.last_check = None
         self.runner, self.access, self.identity = link, access, link.description()
 
     async def _start(self, address, remote):
@@ -204,6 +211,18 @@ class Service:
 
     async def _stop(self):
         if self.runner:
+            link = self.runner
+            if (
+                isinstance(link, mobile_direct.Direct)
+                and link.failed
+                and not link.opened
+                and link.stage not in ("open", "offer", "interrupted")
+            ):
+                # One short-lived, address-free result, local to this process.
+                self.last_check = (time.monotonic(), link.stage)
+            if isinstance(link, mobile_direct.Direct) and self.access.trusted_ref:
+                with m.LOCK:
+                    link.revoke = not mobile_trust.active(self.access.trusted_ref)
             await asyncio.to_thread(self.access.close)
             await self.runner.cleanup()
             self.runner = self.access = self.identity = None
@@ -212,11 +231,26 @@ class Service:
         async with self.lock:
             await self._stop()
 
+    async def _restore(self):
+        if self.runner or not m.S.get("trusted_phone") or mobile_direct.local_only():
+            return
+        if time.monotonic() < self.retry_at:
+            return
+        try:
+            record = await asyncio.to_thread(mobile_trust.restore)
+            if record:
+                await self._start_direct("cloudflare", record)
+                self.retry_at = 0
+                return
+        except (ValueError, OSError, RuntimeError, TimeoutError, KeyError):
+            pass
+        self.retry_at = time.monotonic() + 10
+
     async def prune(self):
-        if self.runner:
-            async with self.lock:
-                if self.runner and await asyncio.to_thread(self.access.empty):
-                    await self._stop()
+        async with self.lock:
+            if self.runner and await asyncio.to_thread(self.access.empty):
+                await self._stop()
+            await self._restore()
 
     async def control(self, data):
         op = data["op"]
@@ -224,13 +258,31 @@ class Service:
         if op == "mobile_check":
             return await asyncio.to_thread(mobile_tls.preflight, data.get("address"))
         async with self.lock:
+            if op == "mobile_stop" or (op == "mobile_revoke" and data.get("ref")):
+                with m.LOCK:
+                    if mobile_trust.forget(
+                        None if op == "mobile_stop" else data["ref"]
+                    ):
+                        self.retry_at = 0
             if op == "mobile_stop" or (
                 self.runner and await asyncio.to_thread(self.access.empty)
             ):
                 await self._stop()
+            if op != "mobile_stop":
+                await self._restore()
+            if (
+                op in ("mobile_direct", "mobile_begin")
+                and m.S.get("trusted_phone")
+                and not self.runner
+            ):
+                raise ValueError(
+                    "Revoke the offline trusted phone before starting a new pairing."
+                )
             if op == "mobile_direct":
                 m.check(not self.runner, "Disconnect existing phones first.")
-                await self._start_direct()
+                via = data.get("via", "direct")
+                m.check(via in ("direct", "cloudflare"), "Choose a network mode.")
+                await self._start_direct(via)
             if op == "mobile_answer":
                 m.check(
                     isinstance(self.runner, mobile_direct.Direct)
@@ -270,4 +322,8 @@ class Service:
                 raise ValueError("Phone access ended. Start pairing again.")
             options = await asyncio.to_thread(mobile_tls.options)
             options["direct_options"] = mobile_direct.config()
+            if m.S.get("trusted_phone"):
+                options["trust_unavailable"] = True
+            if self.last_check and time.monotonic() - self.last_check[0] < 600:
+                options["last_direct_check"] = self.last_check[1]
             return options

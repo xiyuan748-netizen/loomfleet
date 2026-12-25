@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
           package="dev.loomfleet.phone"
-          android:versionCode="502" android:versionName="0.5.2">
+          android:versionCode="508" android:versionName="0.5.8">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
-    <application android:allowBackup="false" android:usesCleartextTraffic="false"
+    <application android:allowBackup="false" android:extractNativeLibs="true" android:usesCleartextTraffic="false"
                  android:debuggable="false" android:label="Loomfleet"
                  android:icon="@drawable/loomfleet" android:theme="@style/Loomfleet">
         <activity android:name=".ScanActivity" android:exported="false"
