@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Try a private handoff on a trusted LAN with two small sample files. No terminal or model account needed for the first lookup.">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>Give your second computer a task · Loomfleet</title>
+<link rel="canonical" href="https://xiyuan748-netizen.github.io/loomfleet/pair/">
+<link rel="alternate" hreflang="en" href="https://xiyuan748-netizen.github.io/loomfleet/pair/">
+<link rel="alternate" hreflang="zh-CN" href="https://xiyuan748-netizen.github.io/loomfleet/zh/pair/">
+<meta property="og:title" content="Give your second computer a task · Loomfleet">
+<meta property="og:description" content="Try a private handoff on a trusted LAN with two small sample files. No terminal or model account needed for the first lookup.">
+<meta property="og:image" content="https://xiyuan748-netizen.github.io/loomfleet/preview.png">
+<meta property="og:url" content="https://xiyuan748-netizen.github.io/loomfleet/pair/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../mark.svg">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="../trial.css">
+<script defer src="../trial.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><nav class="wrap" aria-label="Main">
+<a class="brand" href="../"><img src="../mark.svg" width="36" height="36" alt="">Loomfleet</a>
+<div class="links">
+<a class="wide" href="../#lab">Browser demo</a>
+<a class="wide" href="#feedback">Give feedback</a>
+<a lang="zh-CN" hreflang="zh-CN" href="../zh/pair/">中文</a>
+<a class="repo" href="https://github.com/xiyuan748-netizen/loomfleet">GitHub <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+</div></nav></header>
+<main class="wrap" id="main">
+<div class="intro"><div class="copy">
+<div class="kicker"><span></span>Two computers <b>·</b> LAN</div>
+<h1>Give your second computer a task</h1><p class="dek">Try a private handoff on a trusted LAN with two small sample files. No terminal or model account needed for the first lookup.</p>
+<div class="actions">
+<a class="button primary" download href="../loomfleet-samples.zip"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Sample files · ZIP</a>
+<a class="button plain" href="../#download">Get the app<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+</div>
+<details class="checksum"><summary>What’s in the ZIP?</summary>
+<p>Two text files only. Install Loomfleet separately. Anyone can use this sample. Keep the invitation you create later private.</p>
+<code>SHA-256 · ef0a729e58874aa140b2424b2d7d799ca463a60055e50b97d87789234c71894e</code>
+</details></div>
+<div class="diagram">
+<div class="machine"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H3zM12 17v4m-5 0h10M6 8h4m-4 4h9"/></svg><div><strong>A · Project computer</strong><small>Keeps the original files</small></div></div>
+<div class="files"><span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h4"/></svg> brief.md</span><span class="sent"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h4"/></svg> orders.csv</span></div>
+<div class="path"><span>orders.csv ↓</span><span>↑ 1002</span></div>
+<div class="machine"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H4zM2 20h20M9 8l2 2-2 2m5 0h2"/></svg><div><strong>B · Worker</strong><small>Finds the order with no quantity</small></div></div>
+</div></div>
+
+<section class="guide" id="connect"><h2>Connect the two computers</h2>
+<p>Start with two fresh installations on a trusted LAN. Keep both apps open. If you already have an active project, leave its workspace and permissions intact and use a separate test profile.</p>
+<ol class="route">
+<li><h3>A · Start the hub</h3>
+<p>Extract the sample ZIP on A. Start a hub and choose the folder containing orders.csv and brief.md in Settings. Save the workspace.</p></li>
+<li><h3>A · Invite one worker</h3>
+<p>Choose Invite and set the count to 1. Save the private JSON outside the sample folder. Send only that invitation to B over a trusted channel.</p></li>
+<li><h3>B · Join the hub</h3>
+<p>Join as a worker and open the JSON. Compare the hub code with A through a separate trusted channel before accepting. On A, open Workers and check connections.</p></li>
+</ol>
+<a class="help" href="https://github.com/xiyuan748-netizen/loomfleet/blob/main/docs/operations.md#pairing">See the full pairing guide<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+</section>
+
+<section class="guide" id="try"><h2>Send the first task from A</h2>
+<div class="task"><div class="instructions">
+<h3>Which order has no quantity?</h3>
+<ol>
+<li>Choose New task → Local tool → Look up rows. Add only <code>orders.csv</code>.</li>
+<li>Set Filter column to <code>units</code>, leave Equals empty and set Return column to <code>order_id</code>.</li>
+<li>Open Routing and verification. Restrict every step to B alone and choose Run task.</li>
+</ol></div>
+<div class="expected"><strong><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>Expected result</strong>
+<code>1002</code><p>One match on line 3. Open the task details and check that B ran the lookup. A can also take jobs if you leave the worker list empty.</p></div>
+</div>
+<details class="extra" id="agent"><summary>Optional · Use OpenCode or Codex on B</summary>
+<p>Only try this if B’s owner has a working CLI and explicitly enables it in Worker settings. Review and execution can send the selected text and shared notes to a model provider and incur charges.</p>
+<ol>
+<li>On A, open New task → Analysis only and add just <code>brief.md</code>.</li>
+<li>Use this instruction
+<blockquote>Quote the full line that begins with TODO, including the prefix.</blockquote></li>
+<li>Under Routing and verification choose OpenCode or Codex, restrict all steps to B and require an exact excerpt. Enter <code>TODO:</code> as required text, then run.</li>
+</ol>
+<p>Look for line 4. A matching quote proves the text is present. A single worker also reviews its own result.</p>
+<blockquote lang="en">TODO: assign a reviewer for the translated version.</blockquote>
+</details></section>
+
+<section class="guide" id="feedback"><h2>How far did you get?</h2>
+<p>Prepare one line here, then paste it in the public GitHub discussion if you choose. Keep addresses, files and pairing details private.</p>
+<div id="composer" hidden>
+<label for="stage">Last step</label>
+<select id="stage"><option value="">Choose a step</option><option>I got stuck opening the app</option><option>I got stuck creating the invitation</option><option>The worker couldn’t join</option><option>The worker joined but the task didn’t run</option><option>The lookup ran but the result differed</option><option>The second computer returned order 1002</option><option>I tried the optional Agent report</option></select>
+<div id="response" hidden><p id="line"></p><button type="button" class="button plain" id="copy-status"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h11v12H9zM5 16H3V3h11v2"/></svg>Copy feedback</button></div>
+<p role="status" id="result"></p>
+</div>
+<a class="button primary" href="https://github.com/xiyuan748-netizen/loomfleet/discussions/1">Open discussion<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+</section></main>
+<footer class="wrap"><span>Loomfleet · MIT</span><div><a href="../">Home</a><a href="https://github.com/xiyuan748-netizen/loomfleet">Source</a><a href="https://github.com/xiyuan748-netizen/loomfleet/blob/main/SECURITY.md">Security</a></div></footer>
+</body></html>

@@ -496,6 +496,22 @@ tbody th {
 .reset:hover {
   text-decoration: underline;
 }
+.next-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-weight: 650;
+  min-height: 44px;
+  margin-top: 1.25rem;
+}
+.lab .next-pair {
+  border-top: 1px solid var(--line);
+  padding-top: 0.8rem;
+  margin-top: 0.8rem;
+  width: 100%;
+  justify-content: space-between;
+  font-size: 0.96rem;
+}
 .terminal {
   background: #151b37;
   color: white;

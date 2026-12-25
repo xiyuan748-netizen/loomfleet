@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="在可信局域网里用两份虚构资料试一次跨电脑协作。第一次查表无需终端或模型账号。">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>给第二台电脑派个任务 · Loomfleet</title>
+<link rel="canonical" href="https://xiyuan748-netizen.github.io/loomfleet/zh/pair/">
+<link rel="alternate" hreflang="en" href="https://xiyuan748-netizen.github.io/loomfleet/pair/">
+<link rel="alternate" hreflang="zh-CN" href="https://xiyuan748-netizen.github.io/loomfleet/zh/pair/">
+<meta property="og:title" content="给第二台电脑派个任务 · Loomfleet">
+<meta property="og:description" content="在可信局域网里用两份虚构资料试一次跨电脑协作。第一次查表无需终端或模型账号。">
+<meta property="og:image" content="https://xiyuan748-netizen.github.io/loomfleet/preview-zh.png">
+<meta property="og:url" content="https://xiyuan748-netizen.github.io/loomfleet/zh/pair/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../../mark.svg">
+<link rel="stylesheet" href="../../style.css">
+<link rel="stylesheet" href="../../trial.css">
+<script defer src="../../trial.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header><nav class="wrap" aria-label="主导航">
+<a class="brand" href="../"><img src="../../mark.svg" width="36" height="36" alt="">Loomfleet</a>
+<div class="links">
+<a class="wide" href="../#lab">网页体验</a>
+<a class="wide" href="#feedback">反馈体验</a>
+<a lang="en" hreflang="en" href="../../pair/">EN</a>
+<a class="repo" href="https://github.com/xiyuan748-netizen/loomfleet">GitHub <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+</div></nav></header>
+<main class="wrap" id="main">
+<div class="intro"><div class="copy">
+<div class="kicker"><span></span>双机试用 <b>·</b> LAN</div>
+<h1>给第二台电脑派个任务</h1><p class="dek">在可信局域网里用两份虚构资料试一次跨电脑协作。第一次查表无需终端或模型账号。</p>
+<div class="actions">
+<a class="button primary" download href="../../loomfleet-samples.zip"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>下载示例文件 · ZIP</a>
+<a class="button plain" href="../#download">下载桌面版<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+</div>
+<details class="checksum"><summary>压缩包里有什么？</summary>
+<p>只有两份文本文件，应用需单独下载。示例可公开分享。稍后创建的配对邀请请单独保密。</p>
+<code>SHA-256 · ef0a729e58874aa140b2424b2d7d799ca463a60055e50b97d87789234c71894e</code>
+</details></div>
+<div class="diagram">
+<div class="machine"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H3zM12 17v4m-5 0h10M6 8h4m-4 4h9"/></svg><div><strong>A · 项目电脑</strong><small>保留两份原件</small></div></div>
+<div class="files"><span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h4"/></svg> brief.md</span><span class="sent"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h4"/></svg> orders.csv</span></div>
+<div class="path"><span>orders.csv ↓</span><span>↑ 1002</span></div>
+<div class="machine"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H4zM2 20h20M9 8l2 2-2 2m5 0h2"/></svg><div><strong>B · 执行电脑</strong><small>查出哪笔订单没填数量</small></div></div>
+</div></div>
+
+<section class="guide" id="connect"><h2>先让两台电脑连上</h2>
+<p>在可信局域网内从两份新安装开始，保持两台电脑的应用开启。如果已有正在工作的项目，请用独立测试配置，保留原来的工作区和授权。</p>
+<ol class="route">
+<li><h3>A · 启动总控</h3>
+<p>只在 A 解压示例 ZIP，启动总控。在「设置」里选中直接包含 orders.csv 和 brief.md 的文件夹，保存工作区。</p></li>
+<li><h3>A · 邀请一台设备</h3>
+<p>在「邀请」中把数量设为 1，私密 JSON 存到示例目录之外。通过可信渠道把这份邀请单独交给 B。</p></li>
+<li><h3>B · 加入团队</h3>
+<p>选「加入团队接单」或「用邀请文件加入」，打开 JSON。通过另一条可信渠道与 A 核对总控识别码再确认。回到 A，在「设备」中点「检查连接」。</p></li>
+</ol>
+<a class="help" href="https://github.com/xiyuan748-netizen/loomfleet/blob/main/docs/getting-started.zh-CN.md#三台电脑接入">查看配对与排查说明<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+</section>
+
+<section class="guide" id="try"><h2>回到 A，派出第一单</h2>
+<div class="task"><div class="instructions">
+<h3>哪笔订单没有填数量？</h3>
+<ol>
+<li>点「新建任务 → 本地工具 → 查表与汇总」，只选 <code>orders.csv</code>。</li>
+<li>「筛选列」选 <code>units</code>，把「等于」留空，「返回列」选 <code>order_id</code>。</li>
+<li>展开「派单范围与验收」，在「将所有步骤限制在以下设备」中只勾选 B，点「提交任务」。</li>
+</ol></div>
+<div class="expected"><strong><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>预期结果</strong>
+<code>1002</code><p>第 3 行，只有一条匹配。打开任务详情，确认是 B 执行了查询。设备列表留空时，A 也可能接单。</p></div>
+</div>
+<details class="extra" id="agent"><summary>可选 · 让 B 上的 OpenCode 或 Codex 处理文稿</summary>
+<p>B 的机主确认命令行工具可用，并在「执行端设置」中主动启用后再试。执行和复核可能把选中的文字和共享备注发送给模型服务并产生费用。</p>
+<ol>
+<li>在 A 点「新建任务 → 仅分析」，只选 <code>brief.md</code>。</li>
+<li>把下面一句填入任务要求
+<blockquote>逐字摘录以 TODO 开头的完整一行，保留前缀，不要翻译。</blockquote></li>
+<li>在「派单范围与验收」里指定 OpenCode 或 Codex，只勾选 B，启用「只接受能定位到原文行号的回答」。「必须包含的文字」填写 <code>TODO:</code> 后提交。</li>
+</ol>
+<p>预期定位到第 4 行。逐字匹配只能证明文字在原文中出现。只选一台设备时，它也负责复核。</p>
+<blockquote lang="en">TODO: assign a reviewer for the translated version.</blockquote>
+</details></section>
+
+<section class="guide" id="feedback"><h2>你跑到了哪一步？</h2>
+<p>可以在本页生成一行反馈，自行粘贴到公开的 GitHub 讨论区。请勿附上地址、真实文件或配对信息。</p>
+<div id="composer" hidden>
+<label for="stage">最后一步</label>
+<select id="stage"><option value="">选择试用进度</option><option>打开应用时遇到问题</option><option>创建邀请时遇到问题</option><option>执行端未能加入</option><option>已加入，但未能接单</option><option>查表已完成，但结果不符</option><option>第二台电脑查到了订单 1002</option><option>我试了可选的 Agent 分析</option></select>
+<div id="response" hidden><p id="line"></p><button type="button" class="button plain" id="copy-status"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h11v12H9zM5 16H3V3h11v2"/></svg>复制反馈</button></div>
+<p role="status" id="result"></p>
+</div>
+<a class="button primary" href="https://github.com/xiyuan748-netizen/loomfleet/discussions/1">前往讨论区<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+</section></main>
+<footer class="wrap"><span>Loomfleet · MIT</span><div><a href="../">首页</a><a href="https://github.com/xiyuan748-netizen/loomfleet">源码</a><a href="https://github.com/xiyuan748-netizen/loomfleet/blob/main/SECURITY.md">安全说明</a></div></footer>
+</body></html>
