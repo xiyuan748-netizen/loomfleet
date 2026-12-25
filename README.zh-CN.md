@@ -1,6 +1,6 @@
 # Loomfleet
 
-[English](README.md) · **[免安装体验](https://xiyuan748-netizen.github.io/loomfleet/zh/)** · [双机试用](https://xiyuan748-netizen.github.io/loomfleet/zh/pair/) · [下载](https://xiyuan748-netizen.github.io/loomfleet/zh/#download) · [首批试用反馈](https://github.com/xiyuan748-netizen/loomfleet/discussions/1) · [中文指南](docs/getting-started.zh-CN.md) · [MIT](LICENSE)
+[English](README.md) · **[免安装体验](https://xiyuan748-netizen.github.io/loomfleet/zh/)** · [30 秒录屏](https://xiyuan748-netizen.github.io/loomfleet/zh/pair/#watch) · [双机试用](https://xiyuan748-netizen.github.io/loomfleet/zh/pair/) · [下载](https://xiyuan748-netizen.github.io/loomfleet/zh/#download) · [首批试用反馈](https://github.com/xiyuan748-netizen/loomfleet/discussions/1) · [中文指南](docs/getting-started.zh-CN.md) · [MIT](LICENSE)
 
 **把项目留在一台电脑，让其他电脑上的 Agent 和工具接单。** 比如，在笔记本上选一份文稿，交给另一台 Mac 上的 OpenCode 复核，再让 Linux 主机核对表格。执行端只需接收你选择的文件。你可以查看差异后写入，也可以授权 Agent 自主交付。
 
@@ -9,7 +9,8 @@
 ## 第一次用，先试一笔订单
 
 - **浏览器里试**。打开[交互示例](https://xiyuan748-netizen.github.io/loomfleet/zh/)，点击「运行检查」，再试一次修正后的表格。示例数据由浏览器本地处理。
-- **在电脑上跑**。下载下方桌面版，或在装有 [uv](https://docs.astral.sh/uv/) 的终端执行这一行。首次运行会下载预览版和依赖。它会在临时目录启动三个本地执行进程，无需模型账号和第二台电脑。
+- **已下载桌面版**。在[运行方式](https://xiyuan748-netizen.github.io/loomfleet/zh/#cli)中选择 macOS、Windows 或 Linux，在解压目录执行对应命令。安装包已包含运行环境。
+- **已安装 [uv](https://docs.astral.sh/uv/)**。在终端执行下方命令。首次运行会下载预览版和依赖。两种本机运行方式都会启动三个独立执行进程，无需模型账号和第二台电脑。
 
 ```sh
 uvx --from https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-py3-none-any.whl loomfleet demo --orders

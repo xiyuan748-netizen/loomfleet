@@ -144,18 +144,42 @@ q('a[href="#lab"]').addEventListener("click", () => {
 });
 restart();
 run.disabled = false;
+
+// Leave every command readable when JavaScript is unavailable.
+const runtime = q("#runtime");
+const snippets = Array.from(document.querySelectorAll(".snippet"));
+const copyLabel = q("#copy span").textContent;
+let commandRevision = 0;
+function selectRuntime() {
+  commandRevision++;
+  for (const [index, snippet] of snippets.entries()) {
+    snippet.querySelector("h3").hidden = true;
+    snippet.hidden = index !== runtime.selectedIndex;
+  }
+  q("#clip").textContent = "";
+  q("#copy span").textContent = copyLabel;
+}
+runtime.addEventListener("change", selectRuntime);
+window.addEventListener("pageshow", selectRuntime);
+selectRuntime();
+q("#command-tools").hidden = false;
 q("#copy").onclick = async () => {
+  const command = snippets[runtime.selectedIndex].querySelector("code");
+  const revision = ++commandRevision;
   try {
-    await navigator.clipboard.writeText(q("#command").textContent);
+    await navigator.clipboard.writeText(command.textContent);
+    if (revision !== commandRevision) return;
     q("#clip").textContent = text(
-      "Copied. Run it in a terminal with uv installed.",
-      "已复制。请在装有 uv 的终端中运行。",
+      "Copied the command for " + runtime.value + ".",
+      "已复制 " + runtime.value + " 命令。",
     );
     q("#copy span").textContent = text("Copied", "已复制");
   } catch {
+    if (revision !== commandRevision) return;
+    q("#copy span").textContent = copyLabel;
     const selection = window.getSelection(),
       range = document.createRange();
-    range.selectNodeContents(q("#command"));
+    range.selectNodeContents(command);
     selection.removeAllRanges();
     selection.addRange(range);
     q("#clip").textContent = text(

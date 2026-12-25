@@ -100,6 +100,44 @@ def test_packages_match_their_release_and_have_a_checksum_link(site):
             assert f"/download/v{version}/SHA256SUMS" in text
 
 
+def test_pages_reference_the_current_scripts_and_styles(site):
+    for index in site.rglob("index.html"):
+        files = ["style.css"]
+        files += (
+            ["trial.js", "trial.css"] if index.parent.name == "pair" else ["app.js"]
+        )
+        for name in files:
+            digest = hashlib.sha256((site / name).read_bytes()).hexdigest()[:12]
+            assert any(
+                link.endswith(f"/{name}?v={digest}") for link in Page(index).links
+            )
+
+
+@pytest.mark.parametrize("language", ["", "zh"])
+def test_desktop_commands_are_available_before_javascript(site, language):
+    home = (site / language / "index.html").read_text(encoding="utf-8")
+    assert re.findall(r"<option>([^<]+)</option>", home) == [
+        "uv",
+        "macOS",
+        "Windows",
+        "Linux",
+    ]
+    commands = re.findall(
+        r'<div class="snippet"><h3>([^<]+)</h3><code>([^<]+)</code>', home
+    )
+    assert len(commands) == 4
+    assert commands[0][0] == "uv"
+    assert commands[0][1].startswith("uvx --from https://github.com/")
+    assert commands[0][1].endswith(".whl loomfleet demo --orders")
+    assert commands[1:] == [
+        ("macOS", "./Loomfleet.app/Contents/MacOS/Loomfleet --cli demo --orders"),
+        ("Windows", r".\loomfleet.cmd demo --orders"),
+        ("Linux", "./loomfleet demo --orders"),
+    ]
+    assert 'id="command-tools" hidden' in home
+    assert 'href="pair/#watch"' not in home
+
+
 def test_optional_walkthrough_is_local_and_copies_only_public_files(tmp_path, site):
     assert "<video " not in (site / "pair/index.html").read_text(encoding="utf-8")
     source = tmp_path / "recordings"
@@ -118,6 +156,8 @@ def test_optional_walkthrough_is_local_and_copies_only_public_files(tmp_path, si
     assert not (out / "private.webm").exists()
     assert all((out / f).read_bytes() == b"fixture" for f in files)
     for lang, folder in (("zh", "zh"), ("en", "")):
+        home = Page(out / folder / "index.html")
+        assert "pair/#watch" in home.links
         text = (out / folder / "pair/index.html").read_text(encoding="utf-8")
         assert 'id="watch"' in text and 'preload="none"' in text
         assert "autoplay" not in text and "https://www.youtube" not in text

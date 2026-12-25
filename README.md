@@ -1,6 +1,6 @@
 # Loomfleet
 
-[简体中文](README.zh-CN.md) · **[Try in your browser](https://xiyuan748-netizen.github.io/loomfleet/)** · [Try two computers](https://xiyuan748-netizen.github.io/loomfleet/pair/) · [Downloads](https://xiyuan748-netizen.github.io/loomfleet/#download) · [First run feedback](https://github.com/xiyuan748-netizen/loomfleet/discussions/1) · [Guide](docs/operations.md) · [MIT](LICENSE)
+[简体中文](README.zh-CN.md) · **[Try in your browser](https://xiyuan748-netizen.github.io/loomfleet/)** · [30s video](https://xiyuan748-netizen.github.io/loomfleet/pair/#watch) · [Try two computers](https://xiyuan748-netizen.github.io/loomfleet/pair/) · [Downloads](https://xiyuan748-netizen.github.io/loomfleet/#download) · [First run feedback](https://github.com/xiyuan748-netizen/loomfleet/discussions/1) · [Guide](docs/operations.md) · [MIT](LICENSE)
 
 **Keep a project on one computer and put the others to work.** Send a draft to OpenCode on a second Mac or check a table on a Linux box. Share selected files, route each task to the right tool, and bring the results back to one dashboard. Review diffs yourself or opt in to Agent review and automatic delivery.
 
@@ -9,7 +9,8 @@
 ## Try the four-order challenge
 
 - **In a browser** · [Run the checks](https://xiyuan748-netizen.github.io/loomfleet/), then try the corrected sample. Three web workers process the example locally.
-- **On your computer** · Download a desktop app below, or run this command with [uv](https://docs.astral.sh/uv/). The first run downloads the preview and its dependencies. Three isolated worker processes run on one machine, without a model account.
+- **With a desktop download** · [Choose macOS, Windows or Linux](https://xiyuan748-netizen.github.io/loomfleet/#cli) for the command to run in the extracted folder. The desktop archives include the runtime.
+- **With [uv](https://docs.astral.sh/uv/)** · The command below downloads the preview and its dependencies on the first run. Both methods start three isolated workers on one computer without a model account.
 
 ```sh
 uvx --from https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-py3-none-any.whl loomfleet demo --orders

@@ -46,7 +46,13 @@ def icon(name):
     return f'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="{PATHS[name]}"/></svg>'
 
 
-def page(zh=False):
+def asset(name):
+    """Keep the controls and their scripts in sync across cached page updates."""
+    digest = hashlib.sha256((HERE / name).read_bytes()).hexdigest()[:12]
+    return f"{name}?v={digest}"
+
+
+def page(zh=False, *, recorded=False):
     def t(a, b):
         return b if zh else a
 
@@ -62,6 +68,48 @@ def page(zh=False):
     intro = t(
         "Keep the project on one computer. Send selected files to another machine running OpenCode, Codex, Claude Code or Ollama. Review results back at your desk.",
         "项目放在一台电脑上，按需把文件交给其他电脑上的 OpenCode、Codex、Claude Code 或 Ollama。结果统一回到总控。",
+    )
+    watch = ""
+    if recorded:
+        watch = f'<a class="next-pair video-link" href="pair/#watch">{icon("play")}{t("Watch a worker take a task · 30s", "看任务如何派给指定设备 · 30 秒录屏")}</a>'
+    commands = [
+        (
+            "uv",
+            CMD,
+            t(
+                "Requires uv. The first run downloads Loomfleet and its dependencies.",
+                "需要安装 uv。首次运行会下载 Loomfleet 和依赖。",
+            ),
+        ),
+        (
+            "macOS",
+            "./Loomfleet.app/Contents/MacOS/Loomfleet --cli demo --orders",
+            t(
+                "In Terminal, run from the folder containing the verified Loomfleet.app.",
+                "在终端中进入已校验的 Loomfleet.app 所在文件夹后运行。",
+            ),
+        ),
+        (
+            "Windows",
+            r".\loomfleet.cmd demo --orders",
+            t(
+                "In PowerShell, run from the verified, extracted folder containing Start.cmd.",
+                "校验并完整解压后，在有 Start.cmd 的文件夹里打开 PowerShell 运行。",
+            ),
+        ),
+        (
+            "Linux",
+            "./loomfleet demo --orders",
+            t(
+                "Run from the verified, extracted folder containing Start.sh.",
+                "校验并完整解压后，在有 Start.sh 的文件夹里打开终端运行。",
+            ),
+        ),
+    ]
+    choices = "".join(f"<option>{name}</option>" for name, _, _ in commands)
+    snippets = "".join(
+        f'<div class="snippet"><h3>{name}</h3><code>{escape(cmd)}</code><p>{escape(hint)}</p></div>'
+        for name, cmd, hint in commands
     )
     sample = [
         ("lookup", t("Lookup", "查数量"), t("Missing units", "检查数量空值")),
@@ -161,9 +209,9 @@ def page(zh=False):
 <meta property="og:url" content="{url}">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="{prefix}mark.svg">
-<link rel="stylesheet" href="{prefix}style.css">
+<link rel="stylesheet" href="{prefix}{asset("style.css")}">
 <script defer src="{prefix}orders.js"></script>
-<script defer src="{prefix}app.js"></script>
+<script defer src="{prefix}{asset("app.js")}"></script>
 </head>
 <body><a class="skip" href="#main">{t("Skip to content", "跳到正文")}</a>
 <header><nav class="wrap" aria-label="{t("Main", "主导航")}">
@@ -179,6 +227,7 @@ def page(zh=False):
 <div class="actions"><a class="button primary" href="#download">{icon("download")}{t("Get Loomfleet", "下载 Loomfleet")}</a>
 <a class="button plain" href="#lab">{t("Try the sample", "体验示例")}{icon("arrow")}</a></div>
 <p class="platform">macOS <b>·</b> Windows <b>·</b> Linux <b>·</b> Android</p>
+{watch}
 </div>
 <section id="lab" class="lab" aria-labelledby="title-demo">
 <div class="lab-top"><h2 id="title-demo">{t("Find two order errors", "找出两处订单错误")}</h2><span>{t("Browser demo", "浏览器演示")}</span></div>
@@ -196,11 +245,12 @@ def page(zh=False):
 <noscript>{t("JavaScript powers this sample. The desktop download works without it.", "网页示例需要 JavaScript。仍可直接下载桌面版。")}</noscript>
 </section></section>
 <section id="cli" class="terminal wrap"><div>
-<h2>{t("Run the real workers", "启动真实执行进程")}</h2>
-<p>{t("With uv installed, run this command on one computer. Three isolated processes find order 1002’s empty quantity, catch the short row for 1003 and check the file digest. No model account required.", "已安装 uv 时，在一台电脑上运行下方命令。三个独立进程会定位 1002 的数量空值、1003 的缺列，再核对文件摘要。无需模型账号。")}</p>
-</div><div class="term-box"><div class="term-head"><span>{icon("terminal")}{t("Terminal", "终端")}</span><button type="button" id="copy">{icon("copy")}<span>{t("Copy", "复制命令")}</span></button></div>
-<code id="command">{escape(CMD)}</code>
-<p id="clip" role="status">{t("Downloads the preview and its dependencies. Uses a temporary project.", "首次下载预览版和依赖，演示项目用完自动清理。")}</p></div></section>
+<h2>{t("Run three workers locally", "在本机启动三个执行端")}</h2>
+<p>{t("Use uv or choose your downloaded desktop version. Three local processes check orders 1002 and 1003 and verify the file digest. Look for PASS. The temporary project is removed afterward. No model account needed.", "用 uv 或已下载的桌面版试跑。三个本地进程会查出订单 1002 的数量空值、1003 的缺列，再核对文件摘要。通过后显示 PASS，临时项目会自动清理。无需模型账号。")}</p>
+</div><div class="term-box">
+<div class="term-head" id="command-tools" hidden><label>{icon("terminal")}<span class="sr">{t("Run with", "选择运行方式")}</span><select id="runtime" aria-controls="snippets">{choices}</select></label><button type="button" id="copy">{icon("copy")}<span>{t("Copy", "复制命令")}</span></button></div>
+<div id="snippets">{snippets}</div>
+<p id="clip" role="status"></p></div></section>
 <section id="how" class="section wrap"><h2>{route}</h2><div class="steps">{steps}</div>
 <a href="pair/" class="next-pair">{t("Get the two-computer guide and sample files", "双机试用指南与示例文件")}{icon("arrow")}</a></section>
 <section id="download" class="section wrap downloads"><div>
@@ -286,9 +336,9 @@ def trial(zh, digest, *, recorded=False):
 <meta property="og:url" content="{SITE}{t("pair/", "zh/pair/")}">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="{root}mark.svg">
-<link rel="stylesheet" href="{root}style.css">
-<link rel="stylesheet" href="{root}trial.css">
-<script defer src="{root}trial.js"></script>
+<link rel="stylesheet" href="{root}{asset("style.css")}">
+<link rel="stylesheet" href="{root}{asset("trial.css")}">
+<script defer src="{root}{asset("trial.js")}"></script>
 </head>
 <body>
 <a class="skip" href="#main">{t("Skip to content", "跳到正文")}</a>
@@ -396,7 +446,7 @@ def build(dest, recordings=None):
     digest = hashlib.sha256((dest / TRIAL_ZIP).read_bytes()).hexdigest()
     for zh in (False, True):
         loc = dest / ("zh" if zh else "") / "index.html"
-        loc.write_text(page(zh), encoding="utf-8")
+        loc.write_text(page(zh, recorded=recorded), encoding="utf-8")
         pair = loc.parent / "pair"
         pair.mkdir(exist_ok=True)
         (pair / "index.html").write_text(
