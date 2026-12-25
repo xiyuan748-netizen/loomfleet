@@ -232,7 +232,13 @@ def check(path, source, private):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("--portable-only", action="store_true")
+    subset = parser.add_mutually_exclusive_group()
+    subset.add_argument("--portable-only", action="store_true")
+    subset.add_argument(
+        "--desktop-only",
+        action="store_true",
+        help="Check all desktop builds, source and wheel without an Android APK",
+    )
     args = parser.parse_args()
     source = {
         p.relative_to(ROOT / "loomfleet").as_posix(): p.read_bytes()
@@ -244,6 +250,8 @@ def main():
     artifacts = expected()
     if args.portable_only:
         artifacts -= {WHEEL, SOURCE}
+    if args.desktop_only:
+        artifacts.remove(ANDROID)
     lines = []
     for filename in sorted(artifacts):
         path = args.directory / filename

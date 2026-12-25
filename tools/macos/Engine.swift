@@ -30,7 +30,7 @@ enum Engine {
     let fs = FileManager.default
     var directories = system.split(separator: ":").map(String.init).filter { $0.hasPrefix("/") }
     directories += ["/opt/homebrew/bin", "/usr/local/bin"]
-    for bin in [".local/bin", ".volta/bin", ".npm-global/bin", ".bun/bin"] {
+    for bin in [".local/bin", ".opencode/bin", ".volta/bin", ".npm-global/bin", ".bun/bin"] {
       directories.append(home.appendingPathComponent(bin).path)
     }
     for (relative, prefix) in [(".local/share", "node-v"), (".nvm/versions/node", "v")] {
@@ -159,7 +159,8 @@ struct Inventory: Decodable {
   var name: String
   var cache_mib: Int
   var model: String
-  var detected, allowed, active: [String]
+  var opencode_model: String
+  var detected, allowed, active, custom: [String]
 }
 
 struct Diagnostics: Decodable {

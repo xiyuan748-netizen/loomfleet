@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased · main
+## 0.5.5 · OpenCode desktop preview
+
+- [Route a task to one computer's OpenCode CLI](docs/operations.md#run-opencode-on-one-worker). The worker chooses its model and grants local access. The shortcut pins planning, work and review to the selected computer even when Codex is also available.
+- Keep custom adapters with the name `opencode` on their configured command. This preview requires no change to the existing Android client.
 
 - Review [permission changes](docs/operations.md#permissions-and-limits) side by side. See the duration, file size, and meaning of zero while editing, including separate consent for open-ended grants and phone sessions.
 - See [why a task is waiting](docs/operations.md#queue-status) and when its next step will time out. The local queue separates busy workers from a full concurrency limit. Use `loomfleet queue` for counts or `loomfleet history --filter queued` to find tasks by deadline.

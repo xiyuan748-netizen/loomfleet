@@ -271,6 +271,9 @@ final class Controller: ObservableObject {
     var args = ["agents", "--cache-mib", String(cache)]
     args += ["--name", name.trimmingCharacters(in: .whitespacesAndNewlines)]
     if choices.allowed.contains("ollama") { args += ["--model", model] }
+    if choices.allowed.contains("opencode") && !choices.custom.contains("opencode") {
+      args += ["--opencode-model", choices.opencode_model.trimmingCharacters(in: .whitespacesAndNewlines)]
+    }
     args += choices.allowed.isEmpty ? ["--disable-all"] : ["--allow"] + choices.allowed
     pending = true
     Engine.capture(args) { result in

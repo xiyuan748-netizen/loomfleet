@@ -125,6 +125,10 @@ def cli(argv=None):
         "--max-input-mib", type=int, help="File tool input limit in MiB (1–8192)"
     )
     prefs.add_argument("--model", help="Installed Ollama model")
+    prefs.add_argument(
+        "--opencode-model",
+        help="Worker-local OpenCode provider/model (empty for default)",
+    )
     sub.add_parser("local-models", help="List model names from the local Ollama API")
     undo = sub.add_parser("undo", help="Restore the pre-delivery files if unchanged")
     undo.add_argument("id")
@@ -374,6 +378,7 @@ def cli(argv=None):
             agent_seconds=args.agent_seconds,
             max_input_mib=args.max_input_mib,
             model=args.model,
+            opencode_model=args.opencode_model,
             allow=[] if args.disable_all else args.allow,
         )
         if any(v is not None for v in changes.values()):

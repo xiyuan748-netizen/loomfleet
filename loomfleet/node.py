@@ -250,7 +250,9 @@ def stop_tool(child):
         child.wait()
 
 
-def run_process(argv, cwd, stdin, stop, timeout=720):
+def run_process(
+    argv, cwd, stdin, stop, timeout=720, *, env=None, read_limit=2 * m.LIMIT
+):
     m.check(
         isinstance(argv, list) and argv and all(isinstance(v, str) for v in argv),
         "expected local argv array",
@@ -261,6 +263,7 @@ def run_process(argv, cwd, stdin, stop, timeout=720):
         p = subprocess.Popen(
             argv,
             cwd=cwd,
+            env=env,
             stdin=src,
             stdout=output,
             stderr=subprocess.DEVNULL,
@@ -284,7 +287,7 @@ def run_process(argv, cwd, stdin, stop, timeout=720):
                 "local tool failed with exit code " + str(p.returncode),
             )
             output.seek(0)
-            return output.read(2 * m.LIMIT).decode(errors="replace")
+            return output.read(read_limit).decode(errors="replace")
         finally:
             cleanup()
             atexit.unregister(cleanup)
@@ -395,6 +398,16 @@ def execute(j, call, tmp, stop):
             "--output-format",
             "text",
         ]
+    elif eng == "opencode" and eng not in tools.get("agents", {}):
+        from . import opencode
+
+        return opencode.infer(
+            p,
+            tmp,
+            stop,
+            tools.get("agent_seconds", 720),
+            tools.get("opencode_model", ""),
+        )
     elif eng == "ollama":
         from . import localmodel
 

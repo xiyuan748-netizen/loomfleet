@@ -69,6 +69,17 @@ function macDisplay(n) {
 const osName = (n) => (n.os === "Darwin" ? "macOS" : n.os);
 function workerCard([id, n]) {
   const engines = (n.engines || []).filter((k) => k !== "builtin");
+  const send =
+    n.online && !n.paused && engines.includes("opencode")
+      ? button(
+          t("Use OpenCode", "交给 OpenCode"),
+          "use-opencode",
+          "run",
+          "small primary",
+          id,
+          `aria-label="${h(t("Use OpenCode on ", "交给 OpenCode · ") + nodeName(id))}"`,
+        )
+      : "";
   const review = versionCheck(id, n);
   const display = macDisplay(n);
   const version = n.version?.trim()
@@ -85,7 +96,7 @@ function workerCard([id, n]) {
   return `<section class="card worker-card"><div class="between wrap"><span class="live ${n.online && !n.paused ? "" : "off"}"><i></i>${statusLabel(n)}</span>${maybe(id === ctx.board.local, tag(t("Hub", "总控")))}${maybe(n.invitation, `<code class="worker-code" title="${t("Invitation reference", "邀请编号")}">${h(n.invitation)}</code>`)}</div>
  <div class="line">${boxIcon("devices", n.online ? "indigo" : "muted")}<div class="row-copy"><h2 title="${h(nodeName(id))}">${h(n.name)}</h2><small>${h(specs || "—")}</small></div></div>
  <div class="tags">${maybe(n.paused && !n.online, tag(workerStates.offline))}${maybe(review, `<span class="tag needs-check">${checks[review]}</span>`)}${engines.map(tag).join("") || tag(t("Local tools only", "仅本地工具"))}${tag((n.recipes?.length || 0) + t(" tools", " 个工具"))}${maybe(display, tag(display))}</div>
- <div class="between"><small>${h(timestamp(n.last, true))}</small>${button(t("Manage", "管理"), "worker", "settings", "small", id, `aria-label="${h(t("Manage ", "管理 ") + nodeName(id))}"`)}</div>
+ <div class="between wrap"><small>${h(timestamp(n.last, true))}</small><div class="actions wrap">${send}${button(t("Manage", "管理"), "worker", "settings", "small", id, `aria-label="${h(t("Manage ", "管理 ") + nodeName(id))}"`)}</div></div>
  </section>`;
 }
 export function devices(title) {

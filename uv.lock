@@ -735,7 +735,7 @@ wheels = [
 
 [[package]]
 name = "loomfleet"
-version = "0.5.2"
+version = "0.5.5"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },

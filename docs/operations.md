@@ -103,6 +103,25 @@ Use **Overview → Model steps today → Limits**, or run one of the following o
 
 Limits apply across workers. A zero limit pauses model dispatch even on local workers. A lower limit will leave already assigned work running. Raising or removing a limit can allow queued work to start immediately. A policy change recomputes usage from the day's counters and does not reset them. Counts reset at midnight on the hub's local clock. Provider fees and throttling still apply. Configure spending controls with the account owner.
 
+## Run OpenCode on one worker
+
+1. On the chosen worker, install the [OpenCode CLI](https://opencode.ai/v1/docs/cli/) and configure a working model under the account running Loomfleet. Keep the worker's existing pairing when [upgrading](#update-one-worker-at-a-time).
+2. Open **Worker settings**, turn on **OpenCode** and save. Leave the model blank for the local default or supply a specific `provider/model`. The hub sees `opencode` once the worker next polls. Discovery checks for an executable only. It cannot verify sign-in.
+3. On the hub, open **Workers**, find the computer and choose **Use OpenCode**. Pick analysis, a single assignment or a team task. Review the files and submit. The shortcut restricts every step to this computer. With an older compatible hub use **New task → Routing and verification**, select `opencode`, choose the first worker and check only that worker under **Restrict every step**.
+
+For the command line, these are separate worker and hub commands. On the hub, replace both occurrences of `WORKER_ID` with the same ID from `loomfleet status`.
+
+```sh
+loomfleet agents --allow codex opencode
+loomfleet run "Summarize this brief" --mode report --files brief.md --engine opencode --target WORKER_ID --workers WORKER_ID --wait
+```
+
+The first command replaces the allowed list. To allow only OpenCode use `loomfleet agents --allow opencode`. To select a model on the worker use `loomfleet agents --opencode-model provider/model` or pass `""` to clear the override. Both adapters can stay enabled. Explicit OpenCode tasks never fall back to Codex. **Automatic** can select any allowed agent. Disabling an adapter on a worker prevents future calls and leaves already running calls alone.
+
+The built-in adapter uses a new task database, passes the prompt on standard input and requests a text-only reply with [tools denied](https://opencode.ai/v1/docs/permissions/). It imports model and provider settings from the worker's global JSON or JSONC files. OpenCode handles authentication locally. The hub receives the proposed result, not the provider settings, login or previous sessions. Selected text and project notes may go to the provider. Review, retries and work count separately against [model limits](#model-limits).
+
+Tested with OpenCode CLI 1.18.12 and 1.19.6. Project instructions, MCP configuration and external plugins are excluded. A GUI launcher may lack shell-only variables. Use a working provider configuration that does not require those plugins. If `tools.json` already defines a custom `opencode` adapter, that command and its own permissions take precedence. Rename it locally to use the built-in adapter. Only run trusted executables and providers. These controls do not provide an OS sandbox.
+
 ## Assign work
 
 Models are opt-in on each fresh worker. Install the CLI and log in locally for Codex or Claude Code. For Ollama, start your local service and prepare a model before using Loomfleet. **Find models** reads the local inventory without pulling anything. Choose one and explicitly allow the adapter. The local adapter accepts a loopback HTTP endpoint only and rejects advertised cloud models. Check the model service and its own settings before relying on offline operation.

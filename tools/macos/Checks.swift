@@ -43,6 +43,7 @@
         withDestinationURL: URL(fileURLWithPath: "/usr/bin/true"))
     }
     let paths = Engine.searchPath(".:/usr/bin:/usr/bin", home: scratch)
+    precondition(paths.contains("/.opencode/bin"))
     precondition(!paths.contains("v23-local") && paths.hasPrefix("/usr/bin:/opt/homebrew/bin"))
     precondition(paths.range(of: "node-v22")!.lowerBound < paths.range(of: "node-v9")!.lowerBound)
     try! fs.removeItem(at: scratch)
@@ -91,11 +92,16 @@
     wait { controller.inventory != nil }
     controller.sheet = nil
     var choices = controller.inventory!
-    choices.detected = ["codex", "claude", "ollama"]
-    choices.allowed = ["ollama"]
+    choices.detected = ["codex", "claude", "ollama", "opencode"]
+    choices.allowed = ["ollama", "opencode"]
     choices.model = "example"
     controller.inventory = choices
     snapshot(SheetWindow(app: controller, selection: .agents), "settings-en")
+    controller.chinese = true
+    choices.allowed = ["opencode"]
+    controller.inventory = choices
+    snapshot(SheetWindow(app: controller, selection: .agents), "settings-opencode-cn")
+    controller.chinese = false
     controller.doctor()
     wait { controller.diagnostics != nil }
     controller.sheet = nil

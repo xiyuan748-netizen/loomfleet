@@ -178,13 +178,22 @@ struct SettingsView: View {
           VStack(alignment: .leading, spacing: 10) {
             ForEach(choices.detected, id: \.self) { name in
               Toggle(
-                name == "ollama" ? t("Ollama · local", "Ollama · 本机") : name,
+                name == "ollama" ? t("Ollama · local", "Ollama · 本机") :
+                  (name == "opencode" && !choices.custom.contains(name) ? "OpenCode" : name),
                 isOn: Binding(
                   get: { choices.allowed.contains(name) },
                   set: { on in
                     choices.allowed.removeAll { $0 == name }
                     if on { choices.allowed.append(name) }
                   }))
+              if name == "opencode" && !choices.custom.contains(name) && choices.allowed.contains(name) {
+                TextField(
+                  t("provider/model (blank for the OpenCode default)", "provider/model（留空使用 OpenCode 默认模型）"),
+                  text: $choices.opencode_model)
+                Text(t("Uses this Mac’s OpenCode account in a fresh session.",
+                       "使用本机的 OpenCode 账号，每次任务开启新会话。"))
+                  .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+              }
               if name == "ollama" && choices.allowed.contains(name) {
                 HStack {
                   TextField(t("Installed Ollama model", "已安装的 Ollama 模型"), text: $choices.model)
@@ -206,8 +215,14 @@ struct SettingsView: View {
             .padding(3)
         }.frame(
           height: min(
-            160,
-            CGFloat(choices.detected.count) * 30 + (choices.allowed.contains("ollama") ? 42 : 0)))
+            228,
+            CGFloat(choices.detected.count) * 30 + (choices.allowed.contains("ollama") ? 42 : 0)
+              + (choices.allowed.contains("opencode") ? 78 : 0)))
+      }
+      if !choices.detected.contains("opencode") {
+        Text(t("To use OpenCode, install its CLI on this Mac and reopen settings.",
+               "需要 OpenCode 时，请在本机安装命令行版，再重新打开设置。"))
+          .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       }
       Text(
         t(

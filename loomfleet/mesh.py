@@ -330,7 +330,7 @@ def start(a, prepared=None, sample=False, *, phone=None):
         )
     engine = a.get("engine", "auto")
     check(
-        engine in ("auto", "codex", "claude", "ollama")
+        engine in ("auto", "codex", "claude", "ollama", "opencode")
         or (engine != "builtin" and ws.names([engine])),
         "未知 Agent",
     )

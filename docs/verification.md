@@ -2,6 +2,21 @@
 
 These are observations from a single Apple silicon host, its virtual machines and isolated test profiles. Each test used synthetic projects. The release has no independent audit, native Windows desktop certification, real internet traversal test or multi-site availability guarantee.
 
+## OpenCode desktop preview
+
+- 194 tests passed on CPython 3.11, 3.12, 3.13 and 3.14 on Apple silicon, and on CPython 3.12 under Rosetta. The Go peer passed module verification, tests and vet.
+- OpenCode 1.18.12 and 1.19.6 each processed a request against a loopback model with a disposable login. The provider received the test prompt without tools or personal instructions. The session database was temporary. No production model account was used.
+- With both Codex and OpenCode available, each Mac worker architecture completed seven steps across analysis, single and team assignments. The Codex test executable was never invoked. The Intel worker ran under Rosetta. The real CLI test was limited to macOS. Windows and Linux packages have separate archive checks.
+- Chromium and WebKit submitted tasks using manual routing on an older hub and the new worker shortcut. Both the original task and its review ran on the selected worker. Two 0.2 workers also retained their identities across a separate upgrade test with 27 queued file lookups.
+
+To reproduce the isolated CLI check with a trusted OpenCode 1.x installation, run this from a checkout with Loomfleet dependencies installed.
+
+```sh
+python tools/check_opencode.py --cli "$(command -v opencode)"
+```
+
+The test supplies its own home, provider configuration and synthetic token. It never requests a real provider key. It does not establish compatibility with every provider, account plugin or CLI version.
+
 ## Source checks after 0.5.2
 
 The [worker checks](operations.md#update-one-worker-at-a-time), [operator queue](operations.md#queue-status) and additional test commands live on `main`. The published 0.5.2 downloads have their original interface.

@@ -404,7 +404,8 @@ on("signout", () => {
   clearTimeout(timer);
   locked();
 });
-on("create", create);
+on("create", (key) => create(key));
+on("use-opencode", (id) => create("", id));
 on("detail", detail);
 on("sample", async () => {
   const result = await api("sample");

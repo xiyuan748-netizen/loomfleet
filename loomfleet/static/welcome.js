@@ -362,6 +362,7 @@ on("agents", async () => {
       name: $("#worker-name").value.trim(),
       cache_mib: Number($("#cache").value),
       model: $("#ollama")?.value.trim() || undefined,
+      opencode_model: $("#opencode-model")?.value.trim(),
       agent_seconds: $("#agent-seconds").valueAsNumber,
       max_input_mib: $("#file-tool-input").valueAsNumber,
     });

@@ -1,6 +1,6 @@
 # Maintaining the release
 
-This guide describes how the maintainer prepared the 0.5.2 artifacts. Use a clean checkout of the release commit. Keep private projects, invitations, caches and profiles outside the staging tree. Do not use an installation directory from an enrolled worker.
+Use a clean checkout of the release commit. Keep private projects, invitations, caches and profiles outside the staging tree. Do not use an installation directory from an enrolled worker. The 0.5.5 OpenCode preview ships seven desktop archives, source and a Python wheel. The existing Android client stays on 0.5.2.
 
 ## Before building
 
@@ -53,12 +53,12 @@ The wheel contains Loomfleet and its static console. It requires a compatible Py
 
 ```sh
 uv build --wheel --out-dir dist
-git archive --format=zip --prefix=loomfleet-0.5.2/ -o dist/loomfleet-0.5.2-source.zip HEAD
-python tools/check_release.py dist > dist/SHA256SUMS
+git archive --format=zip --prefix=loomfleet-0.5.5/ -o dist/loomfleet-0.5.5-source.zip HEAD
+python tools/check_release.py dist --desktop-only > dist/SHA256SUMS
 (cd dist && shasum -a 256 -c SHA256SUMS)
 ```
 
-`check_release.py` expects seven desktop archives, the signed Android APK, a source archive and a wheel. It checks staging paths, common private metadata, license presence and the shipped application files against the checkout. On Mac, the source comparison covers the static console files in both engines. The frozen bytecode, signing checks and runtime behavior require separate inspection. A clean result cannot prove the absence of secrets.
+Omit `--desktop-only` for a full release that includes a newly signed Android APK. The check covers staging paths, common private metadata, license presence and the shipped application files against the checkout. On Mac, the source comparison covers the static console files in both engines. The frozen bytecode, signing checks and runtime behavior require separate inspection. A clean result cannot prove the absence of secrets.
 
 Extract each archive on the relevant target. Run diagnostics and a model-free worker demo. Try paths with spaces, a new profile, a connection loss and a restart. Capture evidence for the exact files being released. Keep simulation, emulation, compatibility-layer and physical-host results distinct.
 

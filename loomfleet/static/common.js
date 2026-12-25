@@ -238,15 +238,22 @@ on("doctor", async () => {
 });
 
 export function agentFields(config) {
+  const native = !config.custom?.includes("opencode");
+  const openCode = native && config.detected.includes("opencode");
   const options = [
     ...new Set([...config.detected, ...config.allowed, "ollama"]),
   ];
   const label = (key) =>
-    key === "ollama" ? t("Ollama · local", "Ollama · 本机") : key;
+    key === "ollama"
+      ? t("Ollama · local", "Ollama · 本机")
+      : key === "opencode" && native
+        ? "OpenCode"
+        : key;
   return `<fieldset><legend>${t("Allow model access", "允许模型调用")}</legend>
     <div class="choices">${options.map((key) => `<label class="check"><input type="checkbox" name="allow" value="${h(key)}" ${config.allowed.includes(key) ? "checked" : ""}>${h(label(key))}</label>`).join("")}</div>
     <div class="model-picker">${field(t("Installed Ollama model", "本机已安装的 Ollama 模型"), "ollama", `<input id="ollama" maxlength="160" value="${h(config.model)}" placeholder="model:tag">`)}
     ${button(t("Find models", "查看本机模型"), "local-models", "search")}</div>
+    ${openCode ? field(t("OpenCode model (optional)", "OpenCode 模型（可选）"), "opencode-model", `<input id="opencode-model" maxlength="241" value="${h(config.opencode_model || "")}" placeholder="provider/model" spellcheck="false" autocomplete="off">`, t("Leave blank for the local default. Each task uses a fresh session with this computer’s OpenCode account.", "留空使用本机默认模型。每次任务使用这台电脑的 OpenCode 账号开启新会话。")) : native ? `<small>${t("To use OpenCode, install the CLI on this computer and reopen settings.", "需要 OpenCode 时，请在这台电脑安装命令行版，再重新打开设置。")}</small>` : ""}
     </fieldset>
     ${field(t("Agent timeout (seconds)", "Agent 执行时限（秒）"), "agent-seconds", `<input id="agent-seconds" type="number" min="0" max="2147483647" required value="${h(config.agent_seconds ?? 720)}">`, t("0 disables the local deadline. Account charges can continue.", "0 表示不设本机执行时限，可能持续产生费用。"))}
     ${field(t("File tool input (MiB)", "文件工具输入上限（MiB）"), "file-tool-input", `<input id="file-tool-input" type="number" min="1" max="8192" required value="${h(config.max_input_mib ?? 8192)}">`)}

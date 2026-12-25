@@ -2,7 +2,9 @@
 
 **一台电脑保管项目，其他电脑按需接单。** 让另一台 Mac 复核文稿，让 Linux 主机核对数据，或把需要特定软件的工作交给装有它的 Windows 电脑。各台电脑可以使用不同的 Agent，无需预先复制整个项目。
 
-[English](README.md) · [下载 0.5.2](https://github.com/xiyuan748-netizen/loomfleet/releases/tag/v0.5.2) · [安卓 APK](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.2/loomfleet-0.5.2-android.apk) · [中文上手指南](docs/getting-started.zh-CN.md) · [验证记录](docs/verification.md) · [MIT 许可证](LICENSE)
+[English](README.md) · [下载 OpenCode 预览版](https://github.com/xiyuan748-netizen/loomfleet/releases/tag/v0.5.5-opencode.1) · [安卓 APK](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.2/loomfleet-0.5.2-android.apk) · [中文上手指南](docs/getting-started.zh-CN.md) · [验证记录](docs/verification.md) · [MIT 许可证](LICENSE)
+
+**想用另一台电脑的 OpenCode？** 在那台电脑的「执行端设置」勾选 OpenCode。总控打开「设备 → 交给 OpenCode」，执行和复核就会留在这台电脑。[设置步骤和旧总控用法](docs/getting-started.zh-CN.md#指定另一台电脑的-opencode)
 
 ![三台执行设备在线，五项文件任务已完成，一份发货文件待确认](docs/console.zh-CN.png)
 
@@ -14,13 +16,13 @@
 
 | 操作系统 | 下载 | 启动方式 |
 | --- | --- | --- |
-| macOS 13 及以上 | [Apple 芯片和 Intel 通用版](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.2/loomfleet-0.5.2-macos-universal.zip) | 打开 **Loomfleet.app** |
-| Windows | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.2/loomfleet-0.5.2-windows-x64.zip) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.2/loomfleet-0.5.2-windows-arm64.zip) | 双击 **Start.cmd** |
-| Linux，glibc | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.2/loomfleet-0.5.2-linux-x64.tar.gz) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.2/loomfleet-0.5.2-linux-arm64.tar.gz) | 运行 `./Start.sh` |
-| Linux，musl | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.2/loomfleet-0.5.2-linux-x64-musl.tar.gz) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.2/loomfleet-0.5.2-linux-arm64-musl.tar.gz) | 运行 `./Start.sh` |
+| macOS 13 及以上 | [Apple 芯片和 Intel 通用版](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.5-opencode.1/loomfleet-0.5.5-macos-universal.zip) | 打开 **Loomfleet.app** |
+| Windows | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.5-opencode.1/loomfleet-0.5.5-windows-x64.zip) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.5-opencode.1/loomfleet-0.5.5-windows-arm64.zip) | 双击 **Start.cmd** |
+| Linux，glibc | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.5-opencode.1/loomfleet-0.5.5-linux-x64.tar.gz) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.5-opencode.1/loomfleet-0.5.5-linux-arm64.tar.gz) | 运行 `./Start.sh` |
+| Linux，musl | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.5-opencode.1/loomfleet-0.5.5-linux-x64-musl.tar.gz) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.5-opencode.1/loomfleet-0.5.5-linux-arm64-musl.tar.gz) | 运行 `./Start.sh` |
 | Android 8 及以上 | [安卓签名预览版 APK](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.2/loomfleet-0.5.2-android.apk) | [连接已运行的电脑总控](docs/phone.zh-CN.md) |
 
-这是供可信设备试用的预发布版。请核对 [SHA-256 校验值](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.2/SHA256SUMS)。Mac 版仅做了本地临时签名，尚未通过 Apple 公证。Windows 版未签名，目前仅在 Wine 下验证了命令行。若系统阻止打开，请遵循所在组织的安全要求，也可选择[源码安装](#从源码运行)。
+这是供可信设备试用的预发布版。请核对[桌面版 SHA-256 校验值](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.5-opencode.1/SHA256SUMS)。Mac 版仅做了本地临时签名，尚未通过 Apple 公证。Windows 版未签名。OpenCode 的实际调用在 macOS 上验证。若系统阻止打开，请遵循所在组织的安全要求，也可选择[源码安装](#从源码运行)。
 
 1. 首次打开选「体验本机演示」。三个独立进程会收到同一份示例文件、核对内容并回传结果。演示退出时清理临时目录。
 2. 选择这台电脑做总控，在工作台点击「运行示例质检」。先看四条示例订单中哪些有空值、哪些缺列。
@@ -60,7 +62,7 @@
 | 修改代码或文档 | 选择输入文件或发放限时 MCP 授权，验收文件清单、检查差异后写回 |
 | 跨平台构建 | 明确选择临时克隆，通过缓存只传缺少的数据块，回传指定工具的产物 |
 
-内置[八个文件工具](docs/operations.md#built-in-tools)。如需模型，可以接入 Codex CLI、Claude Code、本机 Ollama 或自定义适配器。团队模式最多拆成 32 个并行分工，执行端可向同伴求助，复核后可要求返工。涉及精确数值或查表时优先用内置工具。
+内置[八个文件工具](docs/operations.md#built-in-tools)。如需模型，可以接入 Codex CLI、Claude Code、OpenCode、本机 Ollama 或自定义适配器。团队模式最多拆成 32 个并行分工，执行端可向同伴求助，复核后可要求返工。涉及精确数值或查表时优先用内置工具。
 
 ## 自定义权限
 
@@ -74,12 +76,12 @@
 
 ## 从源码运行
 
-以下命令安装 0.5.2 预览版。要试用新版[查看队列](docs/getting-started.zh-CN.md#查看队列)和[安卓直连测试](docs/verification.md#android-direct-connection-on-loopback)，请把克隆命令中的 `--branch v0.5.2` 换成 `--branch main`。
+下面的命令安装支持 OpenCode 的桌面预览版。[安卓客户端](android/README.md) 沿用 0.5.2。
 
 准备 Git、Python 3.11 及以上版本，激活虚拟环境后运行以下命令。首次安装依赖需要联网。
 
 ```sh
-git clone --branch v0.5.2 --depth 1 https://github.com/xiyuan748-netizen/loomfleet.git
+git clone --branch v0.5.5-opencode.1 --depth 1 https://github.com/xiyuan748-netizen/loomfleet.git
 cd loomfleet
 python -m pip install .
 loomfleet demo

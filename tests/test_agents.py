@@ -10,7 +10,7 @@ def test_detected_is_not_enabled(hub, monkeypatch, tmp_path):
     from loomfleet import agents, node
 
     monkeypatch.setattr(agents, "installed", lambda cmd: True)
-    assert agents.inventory({})["detected"] == ["codex", "claude", "ollama"]
+    assert agents.inventory({})["detected"] == ["codex", "claude", "ollama", "opencode"]
     assert node.info()["engines"] == ["builtin"]
     task = dict(engine="codex", kind="work", prompt="private")
     with pytest.raises(ValueError, match="disabled"):

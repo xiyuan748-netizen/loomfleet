@@ -10,11 +10,11 @@ import re
 import shutil
 from pathlib import Path
 
-from . import filepolicy, recipes
+from . import filepolicy, opencode, recipes
 from . import mesh as m
 from .workspace import names
 
-STANDARD = ("codex", "claude", "ollama")
+STANDARD = ("codex", "claude", "ollama", "opencode")
 MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,159}")
 
 
@@ -39,7 +39,10 @@ def validate(config):
         )
     for name, cmd in config.get("agents", {}).items():
         m.check(
-            name not in (*STANDARD, "builtin", "auto") and valid_command(cmd),
+            # A worker could already have an adapter with this name before
+            # native support. Never change the command it consented to run.
+            (name == "opencode" or name not in (*STANDARD, "builtin", "auto"))
+            and valid_command(cmd),
             "Use a distinct name and argv array for each agent.",
         )
     for name, opts in config.get("recipes", {}).items():
@@ -64,6 +67,11 @@ def validate(config):
         m.check(
             isinstance(model, str) and MODEL_NAME.fullmatch(model),
             "Invalid Ollama model name.",
+        )
+    if "opencode_model" in config:
+        m.check(
+            opencode.valid_model(config["opencode_model"]),
+            "Use provider/model for OpenCode, or leave it blank for the local default.",
         )
     if "name" in config:
         name = config["name"]
@@ -109,12 +117,14 @@ def load(folder):
 
 
 def installed(cmd):
+    if cmd == "opencode":
+        return opencode.executable() is not None
     return bool(shutil.which(cmd) or (os.path.isabs(cmd) and Path(cmd).is_file()))
 
 
 def inventory(config):
     custom = config.get("agents", {})
-    detected = [k for k in STANDARD if installed(k)]
+    detected = [k for k in STANDARD if k not in custom and installed(k)]
     if config.get("model") and "ollama" not in detected:
         # Ollama uses only the loopback API and may run without a CLI on PATH.
         detected.append("ollama")
@@ -131,6 +141,7 @@ def inventory(config):
         agent_seconds=config.get("agent_seconds", 720),
         max_input_mib=config.get("max_input_mib", 8192),
         model=config.get("model", ""),
+        opencode_model=config.get("opencode_model", ""),
         detected=detected,
         allowed=allowed,
         active=active,
@@ -151,6 +162,11 @@ def update(folder, changes):
     if changes.get("model") is not None:
         config.setdefault("enabled_agents", inventory(config)["allowed"])
         config["model"] = changes["model"]
+    if changes.get("opencode_model") is not None:
+        if changes["opencode_model"] == "":
+            config.pop("opencode_model", None)
+        else:
+            config["opencode_model"] = changes["opencode_model"]
     if changes.get("allow") is not None:
         requested = changes["allow"]
         m.check(

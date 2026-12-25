@@ -138,11 +138,29 @@ async function selectFiles(
   };
   render();
 }
-export async function create(key = "") {
+export async function create(key = "", openCodeWorker = "") {
   ctx.run = "";
   const preset = Object.hasOwn(recipeNames, key) ? key : "table-audit";
-  const mode = key === "probe" ? "probe" : "recipe";
+  const mode = openCodeWorker ? "report" : key === "probe" ? "probe" : "recipe";
+  const types = openCodeWorker
+    ? ["report", "single", "team"]
+    : ["recipe", "team", "report", "single", "probe"];
   const b = ctx.board;
+  if (openCodeWorker) {
+    const worker = b.nodes[openCodeWorker];
+    if (
+      !worker?.online ||
+      worker.paused ||
+      worker.revoked ||
+      !worker.engines?.includes("opencode")
+    )
+      throw new Error(
+        t(
+          "OpenCode is no longer available on this worker.",
+          "该设备当前无法使用 OpenCode。",
+        ),
+      );
+  }
   const engines = enabledEngines();
   const seconds = b.limits.queue_seconds;
   const queueLabel = !seconds
@@ -152,7 +170,8 @@ export async function create(key = "") {
       : fmt(seconds / 3600) + t(" h", " 小时");
   const form = `<form id="task-form" class="form">
  ${folderNote()}
- ${field(t("Task type", "任务类型"), "mode", `<select id="mode">${["recipe", "team", "report", "single", "probe"].map((k) => option(k, modes[k], mode === k)).join("")}</select>`)}
+ ${openCodeWorker ? hint(t("All steps will use OpenCode on ", "所有步骤仅交给这台设备的 OpenCode · ") + nodeName(openCodeWorker)) : ""}
+ ${field(t("Task type", "任务类型"), "mode", `<select id="mode">${types.map((k) => option(k, modes[k], mode === k)).join("")}</select>`)}
  <div id="recipe-area">${field(
    t("Tool", "执行工具"),
    "preset",
@@ -167,7 +186,7 @@ export async function create(key = "") {
  <div id="lookup-area" aria-live="polite" hidden></div>
  <details class="advanced"><summary>${t("Routing and verification", "派单范围与验收")}</summary>
  <div class="form">
- <div id="agent-area">${field(t("Agent", "执行 Agent"), "engine", `<select id="engine">${option("auto", t("Automatic", "自动分配"))}${engines.map((e) => option(e, e)).join("")}</select>`)}
+ <div id="agent-area">${field(t("Agent", "执行 Agent"), "engine", `<select id="engine">${option("auto", t("Automatic", "自动分配"))}${engines.map((e) => option(e, e === "opencode" ? "OpenCode" : e)).join("")}</select>`)}
  <div id="verify-area">${field(
    t("Check before delivery", "交付前检查"),
    "verify",
@@ -201,6 +220,16 @@ export async function create(key = "") {
     form,
     cancel() + submit(t("Run task", "提交任务"), "task-form", "run"),
   );
+  if (openCodeWorker) {
+    $("#engine").value = "opencode";
+    $("#target").value = openCodeWorker;
+    $("#engine").disabled = $("#target").disabled = true;
+    for (const item of all("#worker-pool input")) {
+      item.checked = item.value === openCodeWorker;
+      item.disabled = true;
+    }
+    $("#goal").focus();
+  }
   let input = [];
   let lastDefault = "";
   let requestId = 0;
@@ -332,8 +361,10 @@ export async function create(key = "") {
     const mode = $("#mode").value;
     const tool = $("#preset").value;
     const full = mode === "recipe" && $("#clone").checked;
-    const target = $("#target").value;
-    const workers = all("#worker-pool input:checked").map((c) => c.value);
+    const target = openCodeWorker || $("#target").value;
+    const workers = openCodeWorker
+      ? [openCodeWorker]
+      : all("#worker-pool input:checked").map((c) => c.value);
     const goal = $("#goal").value.trim();
     if (!goal) throw new Error(t("Describe the task.", "请填写任务要求。"));
     if (target && workers.length && !workers.includes(target))
@@ -395,7 +426,7 @@ export async function create(key = "") {
       }
     }
     if (!["recipe", "probe"].includes(mode)) {
-      payload.engine = $("#engine").value;
+      payload.engine = openCodeWorker ? "opencode" : $("#engine").value;
       const lines = (id) =>
         $(id)
           .value.split(/\r?\n/)
@@ -655,6 +686,7 @@ export async function preferences(title) {
         name: $("#agent-name").value.trim(),
         allow,
         model: $("#ollama")?.value.trim() || undefined,
+        opencode_model: $("#opencode-model")?.value.trim(),
         agent_seconds: $("#agent-seconds").valueAsNumber,
         max_input_mib: $("#file-tool-input").valueAsNumber,
       });

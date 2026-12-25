@@ -188,7 +188,9 @@ def check_worker_update(page, control, locale):
     assert change.get_attribute("data-pause") == "false"
     page.locator(".worker-guide summary").click()
     version = control("board")["version"]
-    current = dict(legacy, version=version, awake="on")
+    current = dict(
+        legacy, version=version, awake="on", engines=["builtin", "codex", "opencode"]
+    )
     assert not node.rpc(worker, dict(op="poll", info=current))
     # The open dialog must follow the same identity even after its card
     # stops matching the display filter.
@@ -201,6 +203,23 @@ def check_worker_update(page, control, locale):
     assert not control("board")["nodes"][uid]["paused"]
     page.locator("[data-do=reset-workers]").click()
     assert not check.input_value() and not page.locator("#worker-query").input_value()
+    page.locator("#worker-query").fill("opencode")
+    page.locator(f'[data-do=use-opencode][data-key="{uid}"]').click()
+    assert page.locator("#mode").input_value() == "report"
+    assert not page.locator("#goal").input_value()
+    page.locator("#task-form .advanced summary").click()
+    for mode in ("single", "team", "report"):
+        page.locator("#mode").select_option(mode)
+        assert page.locator("#target").input_value() == uid
+        assert page.locator("#engine").input_value() == "opencode"
+        assert (
+            page.locator("#target").is_disabled()
+            and page.locator("#engine").is_disabled()
+        )
+        pool = page.locator("#worker-pool input:checked")
+        assert pool.count() == 1 and pool.input_value() == uid and pool.is_disabled()
+    page.keyboard.press("Escape")
+    page.locator("#task-form").wait_for(state="hidden")
     control("revoke", id=uid)
 
 
