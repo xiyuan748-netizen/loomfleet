@@ -130,6 +130,10 @@ def cli(argv=None):
         help="Worker-local OpenCode provider/model (empty for default)",
     )
     sub.add_parser("local-models", help="List model names from the local Ollama API")
+    sub.add_parser(
+        "opencode-check",
+        help="Check this computer's OpenCode CLI without calling a model",
+    )
     undo = sub.add_parser("undo", help="Restore the pre-delivery files if unchanged")
     undo.add_argument("id")
     undo.add_argument("--confirm", action="store_true", required=True)
@@ -341,6 +345,12 @@ def cli(argv=None):
             )
         print(json.dumps(m.call(data), ensure_ascii=False, indent=2))
         return 0
+    if cmd == "opencode-check":
+        from . import opencode
+
+        report = opencode.check_cli()
+        print(m.dump(report))
+        return 0 if report["ok"] else 1
     if cmd == "local-models":
         import asyncio
 

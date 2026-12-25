@@ -250,23 +250,58 @@ def stop_tool(child):
         child.wait()
 
 
+class ToolTimeout(ValueError):
+    pass
+
+
+class ToolLogLimit(ValueError):
+    pass
+
+
 def run_process(
-    argv, cwd, stdin, stop, timeout=720, *, env=None, read_limit=2 * m.LIMIT
+    argv,
+    cwd,
+    stdin,
+    stop,
+    timeout=720,
+    *,
+    env=None,
+    read_limit=2 * m.LIMIT,
+    on_error=None,
+    merge_stderr=False,
 ):
     m.check(
         isinstance(argv, list) and argv and all(isinstance(v, str) for v in argv),
         "expected local argv array",
     )
-    with tempfile.TemporaryFile() as src, tempfile.TemporaryFile() as output:
+    # Only adapters that can reduce failures to fixed, non-sensitive messages
+    # opt into stderr. Never add raw tool output to an exception or worker log.
+    with (
+        tempfile.TemporaryFile() as src,
+        tempfile.TemporaryFile() as output,
+        tempfile.TemporaryFile() if on_error else contextlib.nullcontext() as err,
+    ):
+
+        def check_size():
+            if output.tell() + (err.tell() if err else 0) > 16 * m.LIMIT:
+                raise ToolLogLimit("Tool exceeded log limit.")
+
+        def tail(f):
+            f.seek(max(0, f.tell() - 128 * 1024))
+            return f.read(128 * 1024).decode(errors="replace")
+
         src.write(stdin.encode())
         src.seek(0)
+        m.check(not stop.is_set(), "job stopped")
         p = subprocess.Popen(
             argv,
             cwd=cwd,
             env=env,
             stdin=src,
             stdout=output,
-            stderr=subprocess.DEVNULL,
+            stderr=err
+            if err
+            else (subprocess.STDOUT if merge_stderr else subprocess.DEVNULL),
             start_new_session=os.name == "posix",
         )
         # A hub runs its local worker on a daemon thread. Clean up the launched
@@ -275,13 +310,14 @@ def run_process(
         try:
             deadline = time.monotonic() + timeout if timeout else None
             while p.poll() is None:
-                if (
-                    stop.wait(0.2)
-                    or (deadline is not None and time.monotonic() > deadline)
-                    or output.tell() > 16 * m.LIMIT
-                ):
-                    raise ValueError("job stopped, timed out or exceeded log limit")
-            m.check(output.tell() <= 16 * m.LIMIT, "Tool exceeded log limit.")
+                if stop.wait(0.2):
+                    raise ValueError("job stopped")
+                if deadline is not None and time.monotonic() > deadline:
+                    raise ToolTimeout("job timed out")
+                check_size()
+            check_size()
+            if p.returncode and on_error:
+                raise on_error(p.returncode, tail(output), tail(err)) from None
             m.check(
                 p.returncode == 0,
                 "local tool failed with exit code " + str(p.returncode),

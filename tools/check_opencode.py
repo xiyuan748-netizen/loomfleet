@@ -83,6 +83,11 @@ def exercise(base, server):
     (data / "auth.json").write_bytes(
         encode({"fixture": {"type": "api", "key": "fixture-token"}})
     )
+    check = opencode.check_cli()
+    if not check["ok"]:
+        raise RuntimeError(check["message"])
+    if server.requests:
+        raise RuntimeError("The CLI check unexpectedly contacted the provider")
     if "opencode" in agents.inventory({})["active"]:
         raise RuntimeError("Unexpected consent")
     agents.update(local, {"allow": ["opencode"], "agent_seconds": 40})

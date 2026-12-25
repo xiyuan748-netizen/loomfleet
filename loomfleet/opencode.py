@@ -5,7 +5,12 @@ import os
 import re
 import shutil
 import sys
+import tempfile
+import threading
+import time
 from pathlib import Path
+
+from .opencode_errors import OpenCodeError, classify, version_number
 
 _MODEL = re.compile(
     r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}/[A-Za-z0-9][A-Za-z0-9_.:/-]{0,159}"
@@ -103,10 +108,10 @@ def _worker_settings(home):
     return config
 
 
-def environment(tmp, model=""):
+def environment(tmp, model="", *, probe=False):
     """Keep native provider auth on this worker, but start a clean task profile."""
     home = Path.home()
-    config = _worker_settings(home)
+    config = {} if probe else _worker_settings(home)
     if model:
         if not valid_model(model):
             raise ValueError
@@ -137,6 +142,30 @@ def environment(tmp, model=""):
     }
     private = tmp / "profile"
     private.mkdir(mode=0o700)
+    if probe:
+        # Version and help need neither the operator's data nor provider keys.
+        env = {
+            k: v
+            for k, v in env.items()
+            if k.upper()
+            in (
+                "PATH",
+                "PATHEXT",
+                "SYSTEMROOT",
+                "WINDIR",
+                "COMSPEC",
+                "LANG",
+                "TMP",
+                "TEMP",
+                "TMPDIR",
+                "LC_ALL",
+            )
+        }
+        env.update(
+            XDG_DATA_HOME=str(private / "data"),
+            XDG_STATE_HOME=str(private / "state"),
+            XDG_CACHE_HOME=str(private / "cache"),
+        )
     env.update(
         HOME=str(private),
         USERPROFILE=str(private),
@@ -166,7 +195,7 @@ def environment(tmp, model=""):
 
 def answer(stream):
     """Only return a finished assistant reply. Never forward the event stream."""
-    invalid = "OpenCode returned an incomplete reply. Expected one JSON object."
+    invalid = OpenCodeError("INCOMPLETE")
     parts = []
     finished = False
     for line in stream.split("\n"):
@@ -175,27 +204,27 @@ def answer(stream):
         try:
             event = json.loads(line)
         except (ValueError, RecursionError):
-            raise ValueError(invalid) from None
+            raise invalid from None
         if not isinstance(event, dict) or not event:
-            raise ValueError(invalid)
+            raise invalid
         kind = event.get("type")
         part = event.get("part")
         if kind == "error" or "error" in event:
-            raise ValueError("OpenCode failed. Check the worker's model and sign-in.")
+            raise OpenCodeError(classify(line, ""))
         if kind in ("tool_use", "tool_call", "permission", "question"):
-            raise ValueError("OpenCode tools are disabled for Loomfleet tasks.")
+            raise OpenCodeError("TOOLS")
         if kind == "reasoning":
             continue
         if finished or not isinstance(part, dict):
-            raise ValueError(invalid)
+            raise invalid
         if kind == "text" and isinstance(part.get("text"), str):
             parts.append(part["text"])
         elif kind == "step_finish" and part.get("reason") == "stop":
             finished = True
         elif kind != "step_start":
-            raise ValueError(invalid)
+            raise invalid
     if not finished or not parts:
-        raise ValueError(invalid)
+        raise invalid
     text = "".join(parts).strip()
     if text.startswith("```") and text.endswith("```"):
         text = text[3:-3].removeprefix("json").strip()
@@ -204,41 +233,123 @@ def answer(stream):
         if not isinstance(result, dict) or not result:
             raise ValueError
     except (ValueError, RecursionError):
-        raise ValueError(invalid) from None
+        raise invalid from None
     return text
+
+
+def _prepare(tmp, model, *, probe=False):
+    cli = executable()
+    if not cli:
+        raise OpenCodeError("MISSING")
+    try:
+        return cli, environment(tmp, model, probe=probe)
+    except (OSError, TypeError, ValueError, RuntimeError):
+        raise OpenCodeError("CONFIG") from None
+
+
+def _version(cli, tmp, stop, env, timeout=6):
+    from . import node
+
+    raw = node.run_process(
+        [cli, "--version"], tmp, "", stop, timeout, env=env, read_limit=1024
+    )
+    return version_number(raw)
+
+
+def check_cli():
+    """Explicit local action. Never run detection on the hub or during polling."""
+    from . import node
+
+    version = ""
+    try:
+        with tempfile.TemporaryDirectory() as directory:
+            tmp = Path(directory)
+            stop = threading.Event()
+            cli, env = _prepare(tmp, "", probe=True)
+            version = _version(cli, tmp, stop, env)
+            if not version:
+                raise OpenCodeError("VERSION")
+            # OpenCode 1.19 writes the successful help screen to stderr.
+            help_text = node.run_process(
+                [cli, "run", "--help"],
+                tmp,
+                "",
+                stop,
+                8,
+                env=env,
+                read_limit=65536,
+                merge_stderr=True,
+            )
+            if not _REQUIRED_FLAGS.issubset(re.findall(r"--[\w-]+", help_text)):
+                raise OpenCodeError("FLAGS", version)
+    except OpenCodeError as error:
+        return {"ok": False, "message": str(error)}
+    except (OSError, ValueError):
+        return {"ok": False, "message": str(OpenCodeError("START", version))}
+    return {"ok": True, "message": "OpenCode " + version}
+
+
+_RUN_ARGS = (
+    "run",
+    "--pure",
+    "--agent",
+    "loomfleet",
+    "--format",
+    "json",
+    "--title",
+    "Loomfleet",
+    # Some versions return only UnknownError on stdout. Route their error
+    # log to our private stderr sink instead of reading personal log files.
+    "--print-logs",
+    "--log-level",
+    "ERROR",
+)
+_REQUIRED_FLAGS = frozenset(x for x in _RUN_ARGS if x.startswith("--"))
 
 
 def infer(prompt, tmp, stop, timeout, model):
     from . import mesh, node
 
-    cli = executable()
-    if not cli:
-        raise ValueError("OpenCode CLI is missing on this worker.")
-    try:
-        env = environment(tmp, model)
-    except (OSError, TypeError, ValueError, RuntimeError):
-        raise ValueError(
-            "Check the worker's OpenCode provider and model settings."
-        ) from None
-    argv = [
-        cli,
-        "run",
-        "--pure",
-        "--agent",
-        "loomfleet",
-        "--format",
-        "json",
-        "--title",
-        "Loomfleet",
-    ]
+    cli, env = _prepare(tmp, model)
+    started = time.monotonic()
+
+    def on_error(rc, stdout, stderr):
+        code = classify(stdout, stderr)
+        if code == "FAILED" and rc in (126, 127):
+            code = "START"
+        return OpenCodeError(code)
+
     try:
         stream = node.run_process(
-            argv, tmp, prompt, stop, timeout, env=env, read_limit=16 * mesh.LIMIT
+            [cli, *_RUN_ARGS],
+            tmp,
+            prompt,
+            stop,
+            timeout,
+            env=env,
+            read_limit=16 * mesh.LIMIT,
+            on_error=on_error,
         )
-    except (OSError, ValueError):
+        return answer(stream)
+    except OpenCodeError as error:
         if stop.is_set():
-            raise ValueError("OpenCode stopped.") from None
-        raise ValueError(
-            "OpenCode failed or reached a limit. Check CLI support, sign-in, model and timeout on the worker."
-        ) from None
-    return answer(stream)
+            raise OpenCodeError("STOPPED") from None
+        # Probe only on failure. A version problem must not hide the real error.
+        remaining = min(6, timeout - (time.monotonic() - started)) if timeout else 6
+        if remaining < 1:
+            raise
+        try:
+            with tempfile.TemporaryDirectory(dir=tmp) as directory:
+                probe = Path(directory)
+                version = _version(
+                    cli, probe, stop, environment(probe, probe=True), remaining
+                )
+        except (OSError, ValueError):
+            version = ""
+        raise OpenCodeError(error.code, version) from None
+    except node.ToolTimeout:
+        raise OpenCodeError("TIMEOUT") from None
+    except node.ToolLogLimit:
+        raise OpenCodeError("OUTPUT") from None
+    except (OSError, ValueError):
+        raise OpenCodeError("STOPPED" if stop.is_set() else "START") from None

@@ -122,6 +122,12 @@ The built-in adapter uses a new task database, passes the prompt on standard inp
 
 Tested with OpenCode CLI 1.18.12 and 1.19.6. Project instructions, MCP configuration and external plugins are excluded. A GUI launcher may lack shell-only variables. Use a working provider configuration that does not require those plugins. If `tools.json` already defines a custom `opencode` adapter, that command and its own permissions take precedence. Rename it locally to use the built-in adapter. Only run trusted executables and providers. These controls do not provide an OS sandbox.
 
+### Check OpenCode on the worker
+
+In **Worker settings → OpenCode**, choose **Check CLI**, or run `loomfleet opencode-check` locally. This explicit check reads the version and available command options in a temporary profile. It makes no model request, tests no credentials and leaves the allowed list unchanged. Compare the displayed version with `opencode --version` in your usual terminal if the two launch methods behave differently.
+
+On a failed model task, the built-in adapter can return a short error category and, when available, the numeric CLI version. It keeps diagnostic output on the worker. `FLAGS` means the command rejected an option. `MODEL` or `PROVIDER` points to model selection or provider availability. For `AUTH_401` check the account running the worker. `DENIED_403` indicates an access denial, `BILLING_402` a payment requirement and `LIMIT_429` a rate or quota limit. `FAILED` means the cause could not be classified. Avoid sending raw provider logs, credentials or configuration to the hub.
+
 ## Assign work
 
 Models are opt-in on each fresh worker. Install the CLI and log in locally for Codex or Claude Code. For Ollama, start your local service and prepare a model before using Loomfleet. **Find models** reads the local inventory without pulling anything. Choose one and explicitly allow the adapter. The local adapter accepts a loopback HTTP endpoint only and rejects advertised cloud models. Check the model service and its own settings before relying on offline operation.

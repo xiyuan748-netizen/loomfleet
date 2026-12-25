@@ -132,6 +132,30 @@ struct SettingsView: View {
   @State var temporary: Bool
   @State private var modelOptions: [String] = []
   @State private var listing = false
+  @State private var checkingCLI = false
+  @State private var cliReport: String?
+  private struct CLICheck: Decodable {
+    let ok: Bool
+    let message: String
+  }
+
+  private func checkOpenCode() {
+    checkingCLI = true
+    Engine.capture(["opencode-check"]) { result in
+      checkingCLI = false
+      guard let check = result.decode(CLICheck.self) else {
+        cliReport = t("Couldn’t run the local CLI check.", "无法完成本机命令行检查。")
+        return
+      }
+      cliReport = check.message
+      if result.ok && check.ok {
+        cliReport = check.message + "\n" + t(
+          "Required options are available. This check did not test sign-in or call a model.",
+          "所需参数可用。本次检查未验证登录，也没有调用模型。")
+      }
+    }
+  }
+
   private struct Models: Decodable { let models: [String] }
   private func refreshModels() {
     listing = true
@@ -190,9 +214,13 @@ struct SettingsView: View {
                 TextField(
                   t("provider/model (blank for the OpenCode default)", "provider/model（留空使用 OpenCode 默认模型）"),
                   text: $choices.opencode_model)
-                Text(t("Uses this Mac’s OpenCode account in a fresh session.",
-                       "使用本机的 OpenCode 账号，每次任务开启新会话。"))
-                  .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                  Button(checkingCLI ? t("Checking…", "检查中…") : t("Check CLI", "检查命令行"),
+                         action: checkOpenCode)
+                    .controlSize(.regular).disabled(checkingCLI)
+                  Text(t("Checks options without a model call.", "只检查本机参数，不调用模型。"))
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
               }
               if name == "ollama" && choices.allowed.contains(name) {
                 HStack {
@@ -217,7 +245,7 @@ struct SettingsView: View {
           height: min(
             228,
             CGFloat(choices.detected.count) * 30 + (choices.allowed.contains("ollama") ? 42 : 0)
-              + (choices.allowed.contains("opencode") ? 78 : 0)))
+              + (choices.allowed.contains("opencode") ? 102 : 0)))
       }
       if !choices.detected.contains("opencode") {
         Text(t("To use OpenCode, install its CLI on this Mac and reopen settings.",
@@ -242,5 +270,11 @@ struct SettingsView: View {
         }.buttonStyle(.borderedProminent)
       }
     }.disabled(app.pending)
+      .alert(t("OpenCode CLI check", "OpenCode 命令行检查"),
+             isPresented: Binding(get: { cliReport != nil }, set: { if !$0 { cliReport = nil } })) {
+        Button(t("Done", "完成")) { cliReport = nil }
+      } message: {
+        Text(cliReport ?? "")
+      }
   }
 }

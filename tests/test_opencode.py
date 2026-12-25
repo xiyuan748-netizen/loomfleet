@@ -175,7 +175,8 @@ def test_worker_owns_model_command_and_session(hub, profile, tmp_path, monkeypat
     prompt = "--continue --attach ignored\n新任务"
     text = '{"summary":"完成","edits":{}}'
 
-    def run(argv, cwd, stdin, signal, timeout, *, env, read_limit):
+    def run(argv, cwd, stdin, signal, timeout, *, env, read_limit, on_error):
+        assert callable(on_error)
         assert cwd == scratch and stdin == prompt and signal is stop and timeout == 0
         assert argv == [
             str(binary),
@@ -187,6 +188,9 @@ def test_worker_owns_model_command_and_session(hub, profile, tmp_path, monkeypat
             "json",
             "--title",
             "Loomfleet",
+            "--print-logs",
+            "--log-level",
+            "ERROR",
         ]
         assert read_limit >= 1500000
         assert "LOOM_HOME" not in env and "OPENCODE_SERVER_PASSWORD" not in env
@@ -277,3 +281,210 @@ def test_explicit_assignment_never_falls_back_to_codex():
     assert scheduling.eligible_engine(task, {"engines": ["builtin", "codex"]}) is None
     assert scheduling.eligible_engine(task, worker, {"cap": 0}) is None
     assert scheduling.eligible_engine(task, worker, allowed=["codex"]) is None
+
+
+@pytest.mark.parametrize(
+    "status, expected",
+    [
+        (401, "AUTH_401"),
+        (402, "BILLING_402"),
+        (403, "DENIED_403"),
+        (429, "LIMIT_429"),
+        (503, "SERVICE"),
+        (400, "FAILED"),
+        ({"private": 401}, "FAILED"),
+    ],
+)
+def test_classifies_error_without_forwarding_it(status, expected):
+    from loomfleet.opencode_errors import OpenCodeError, classify
+
+    event = json.dumps(
+        {
+            "type": "error",
+            "sessionID": "private",
+            "error": {
+                "name": "APIError",
+                "data": {
+                    "statusCode": status,
+                    "message": "private",
+                    "responseHeaders": {"Authorization": "private"},
+                    "responseBody": "private model not found",
+                },
+            },
+        }
+    )
+    assert classify(event, "") == expected
+    with pytest.raises(OpenCodeError) as failure:
+        opencode.answer(event)
+    assert failure.value.code == expected
+    assert "private" not in str(failure.value)
+
+
+@pytest.mark.parametrize(
+    "stdout,stderr,code",
+    [
+        ("opencode run [message..]\nOptions", "", "FLAGS"),
+        (
+            '{"type":"error","error":{"name":"UnknownError"}}',
+            "ProviderModelNotFoundError: private",
+            "MODEL",
+        ),
+        ("", "ProviderNoProvidersError: private", "PROVIDER"),
+        ("", "Configuration is invalid at private", "CONFIG"),
+        ("", "ECONNREFUSED private", "NETWORK"),
+        ("", "LoadAPIKeyError: private", "AUTH"),
+        ('{"type":"text","part":{"text":"model not found"}}', "", "FAILED"),
+        ('{"type":"error","error":[]}', "private", "FAILED"),
+    ],
+)
+def test_classification_ignores_text_events_and_never_returns_raw_errors(
+    stdout, stderr, code
+):
+    from loomfleet.opencode_errors import classify
+
+    assert classify(stdout, stderr) == code
+
+
+def test_diagnostic_does_not_call_model_or_enable_adapter(
+    hub, profile, monkeypatch, capsys
+):
+    from loomfleet.__main__ import cli as main
+
+    binary = cli(profile / ".opencode/bin")
+    calls = []
+    help_text = " ".join(opencode._REQUIRED_FLAGS)
+    monkeypatch.setenv("OPENCODE_AUTH_CONTENT", "private")
+    monkeypatch.setenv("EXAMPLE_API_KEY", "private")
+    monkeypatch.setattr(
+        opencode, "_worker_settings", lambda home: pytest.fail("Unexpected config read")
+    )
+
+    def run(argv, cwd, stdin, stop, timeout, **options):
+        assert not stdin and argv[0] == str(binary)
+        assert cwd.is_dir() and 0 < timeout <= 8
+        env = options["env"]
+        assert "OPENCODE_AUTH_CONTENT" not in env and "EXAMPLE_API_KEY" not in env
+        assert Path(env["XDG_DATA_HOME"]).is_relative_to(cwd)
+        calls.append(argv[1:])
+        if argv[1:] == ["--version"]:
+            return "1.19.0+private\n"
+        assert argv[1:] == ["run", "--help"] and options["merge_stderr"]
+        return help_text
+
+    monkeypatch.setattr(node, "run_process", run)
+    assert main(["opencode-check"]) == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "ok": True,
+        "message": "OpenCode 1.19.0",
+    }
+    assert calls == [["--version"], ["run", "--help"]]
+    assert "opencode" not in node.info()["engines"]
+    help_text = help_text.replace("--pure", "--pure-private")
+    assert main(["opencode-check"]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert (
+        not report["ok"]
+        and "[FLAGS]" in report["message"]
+        and "private" not in report["message"]
+    )
+
+
+def test_cli_version_never_passes_through_unrecognized_output(
+    profile, tmp_path, monkeypatch
+):
+    cli(profile / ".opencode/bin")
+
+    def run(argv, *args, **kwargs):
+        if argv[1:] == ["--version"]:
+            return "1.19.0\nprivate header"
+        raise kwargs["on_error"](1, "private", "unknown option --private")
+
+    monkeypatch.setattr(node, "run_process", run)
+    with pytest.raises(ValueError, match="FLAGS") as failed:
+        opencode.infer("private", tmp_path, threading.Event(), 12, "")
+    assert "private" not in str(failed.value) and "1.19" not in str(failed.value)
+    assert "[VERSION]" in opencode.check_cli()["message"]
+
+
+def test_real_subprocess_private_failure_and_cleanup(profile, tmp_path, monkeypatch):
+    # Run a tiny substitute with the test interpreter, not a model or shell.
+    cli(profile / ".opencode/bin")
+    original = node.run_process
+
+    def launch(argv, *args, **kwargs):
+        code = (
+            "print('1.19.0')"
+            if argv[1:] == ["--version"]
+            else (
+                "import sys;print('private');"
+                "print('ProviderModelNotFoundError: private', file=sys.stderr);sys.exit(1)"
+            )
+        )
+        return original([sys.executable, "-c", code], *args, **kwargs)
+
+    monkeypatch.setattr(node, "run_process", launch)
+    with pytest.raises(ValueError, match=r"OpenCode 1\.19\.0 \[MODEL\]") as failed:
+        opencode.infer("private", tmp_path, threading.Event(), 12, "")
+    assert "private" not in str(failed.value)
+    assert (
+        original(
+            [sys.executable, "-c", "import sys;print('private',file=sys.stderr)"],
+            tmp_path,
+            "",
+            threading.Event(),
+            5,
+        )
+        == ""
+    )
+
+
+@pytest.mark.parametrize(
+    "problem,code",
+    [(node.ToolTimeout, "TIMEOUT"), (node.ToolLogLimit, "OUTPUT"), (OSError, "START")],
+)
+def test_runtime_errors_do_not_probe_again(
+    problem, code, profile, tmp_path, monkeypatch
+):
+    cli(profile / ".opencode/bin")
+
+    def run(argv, *args, **kwargs):
+        assert argv[1] == "run"
+        raise problem("private")
+
+    monkeypatch.setattr(node, "run_process", run)
+    with pytest.raises(ValueError, match=code) as failure:
+        opencode.infer("private", tmp_path, threading.Event(), 12, "")
+    assert "private" not in str(failure.value)
+
+
+def test_cancel_before_launch_does_not_start_a_process(profile, tmp_path, monkeypatch):
+    cli(profile / ".opencode/bin")
+    stop = threading.Event()
+    stop.set()
+    monkeypatch.setattr(
+        node.subprocess, "Popen", lambda *a, **k: pytest.fail("Unexpected launch")
+    )
+    with pytest.raises(ValueError, match="STOPPED"):
+        opencode.infer("private", tmp_path, stop, 0, "")
+
+
+def test_nonzero_output_is_bounded(tmp_path):
+    def failure(rc, out, err):
+        assert rc == 1
+        assert len(out) == len(err) == 128 * 1024
+        assert out.endswith("done") and err.endswith("done")
+        return ValueError("bounded")
+
+    code = (
+        "import sys;data='x'*200000+'done';"
+        "sys.stdout.write(data);sys.stderr.write(data);sys.exit(1)"
+    )
+    with pytest.raises(ValueError, match="bounded"):
+        node.run_process(
+            [sys.executable, "-c", code],
+            tmp_path,
+            "",
+            threading.Event(),
+            10,
+            on_error=failure,
+        )
