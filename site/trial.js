@@ -11,11 +11,7 @@ function update() {
   result.textContent = "";
   response.hidden = !stage.value;
   line.textContent = stage.value
-    ? [
-        "Loomfleet " + composer.dataset.version,
-        zh ? "双机试用" : "Two computers",
-        stage.value,
-      ].join(" · ")
+    ? ["Loomfleet", zh ? "双机试用" : "Two computers", stage.value].join(" · ")
     : "";
 }
 

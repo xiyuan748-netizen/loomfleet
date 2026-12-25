@@ -1,6 +1,6 @@
 # Loomfleet
 
-[简体中文](README.zh-CN.md) · **[Try in your browser](https://xiyuan748-netizen.github.io/loomfleet/)** · [Download 0.5.8](https://github.com/xiyuan748-netizen/loomfleet/releases/tag/v0.5.8) · [First run feedback](https://github.com/xiyuan748-netizen/loomfleet/discussions/1) · [Guide](docs/operations.md) · [MIT](LICENSE)
+[简体中文](README.zh-CN.md) · **[Try in your browser](https://xiyuan748-netizen.github.io/loomfleet/)** · [Try two computers](https://xiyuan748-netizen.github.io/loomfleet/pair/) · [Downloads](https://xiyuan748-netizen.github.io/loomfleet/#download) · [First run feedback](https://github.com/xiyuan748-netizen/loomfleet/discussions/1) · [Guide](docs/operations.md) · [MIT](LICENSE)
 
 **Keep a project on one computer and put the others to work.** Send a draft to OpenCode on a second Mac or check a table on a Linux box. Share selected files, route each task to the right tool, and bring the results back to one dashboard. Review diffs yourself or opt in to Agent review and automatic delivery.
 
@@ -16,6 +16,8 @@ uvx --from https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5
 ```
 
 Look for `PASS`. Order **1002** has an empty quantity on line 3. Order **1003** has no region field on line 4. A third worker checks the file digest. The temporary project is removed on exit.
+
+**[Try two computers with sample files](https://xiyuan748-netizen.github.io/loomfleet/pair/)**. Leave the project on A, send just `orders.csv` to B, and check that B returned `1002`. The optional second task asks OpenCode or Codex to quote one line from a brief.
 
 **[How far did you get?](https://github.com/xiyuan748-netizen/loomfleet/discussions/1)** A one-line report with your OS, version and last successful step helps us fix the first run. Keep files, addresses and invitations private.
 
@@ -36,13 +38,13 @@ Download the archive for your OS and extract the whole folder. These builds incl
 
 | System | Download | Start |
 | --- | --- | --- |
-| macOS 13+ | [Apple silicon and Intel](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-macos-universal.zip) | Open **Loomfleet.app** |
+| macOS 13+ | [Apple silicon and Intel · 0.5.9](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.9/loomfleet-0.5.9-macos-universal.zip) | Open **Loomfleet.app** |
 | Windows | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-windows-x64.zip) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-windows-arm64.zip) | Open **Start.cmd** |
 | Linux with glibc | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-linux-x64.tar.gz) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-linux-arm64.tar.gz) | Run `./Start.sh` |
 | Linux with musl | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-linux-x64-musl.tar.gz) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-linux-arm64-musl.tar.gz) | Run `./Start.sh` |
 | Android 8+ | [Signed preview APK](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-android.apk) | [Connect to a running hub](docs/phone.md) |
 
-**Early access for trusted computers.** Check the [release SHA-256 sums](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/SHA256SUMS). The Mac bundle is ad hoc signed and has no Apple notarization. Windows packages are unsigned. OpenCode integration was tested on macOS. If your system blocks a build, use the [source option](#from-source) within your organization's policy. [Upgrading from 0.2?](docs/operations.md#upgrade-from-02)
+**Early access for trusted computers.** Check the SHA-256 list for [Mac 0.5.9](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.9/SHA256SUMS.txt) or [Windows, Linux, Android and the Python wheel 0.5.8](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/SHA256SUMS). The Mac bundle is ad hoc signed and has no Apple notarization. Windows packages are unsigned. OpenCode integration was tested on macOS. If your system blocks a build, use the [source option](#from-source) within your organization's policy. [Upgrading from 0.2?](docs/operations.md#upgrade-from-02)
 
 1. Choose the **local demo**. Three isolated workers verify the same file and send back reports. The temporary project is removed afterward.
 2. Start a **hub** on the computer with your project. Run the sample check on its dashboard to see missing values and inconsistent rows in four example orders.
@@ -90,7 +92,7 @@ Under **Settings → Permissions & limits**, set 15 policies for grants, phone s
 
 ## Model access and costs
 
-From **Devices → Worker permissions**, choose what each paired worker can do or apply the same selection to the fleet. [Configure assignments, MCP operations and optional web search](docs/operations.md#worker-permissions).
+On a 0.5.9 hub, open **Workers → Worker permissions** and choose what each paired worker can do or apply the same selection to the fleet. [Configure assignments, MCP operations and optional web search](docs/operations.md#worker-permissions).
 
 Models are off on fresh workers. Each computer's owner selects its adapters. A cloud provider may receive selected content and charge the account on that machine.
 
@@ -98,12 +100,12 @@ On a fresh hub, compatible local Ollama workers can run without a daily limit. O
 
 ## From source
 
-These instructions use the [0.5.8 source](https://github.com/xiyuan748-netizen/loomfleet/tree/v0.5.8). The [Android build](android/README.md) is separate.
+These instructions use the [0.5.9 source](https://github.com/xiyuan748-netizen/loomfleet/tree/v0.5.9). The [Android build](android/README.md) is separate.
 
 With Git and Python 3.11+ in an active virtual environment, run the following. The initial dependency install needs internet access.
 
 ```sh
-git clone --branch v0.5.8 --depth 1 https://github.com/xiyuan748-netizen/loomfleet.git
+git clone --branch v0.5.9 --depth 1 https://github.com/xiyuan748-netizen/loomfleet.git
 cd loomfleet
 python -m pip install .
 loomfleet demo --orders

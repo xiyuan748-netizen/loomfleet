@@ -2,6 +2,8 @@
 
 [Get started](../README.md) · [中文指南](getting-started.zh-CN.md) · [Trust boundaries](../SECURITY.md) · [Verification](verification.md)
 
+**New to this?** [Try one lookup on a second computer](https://xiyuan748-netizen.github.io/loomfleet/pair/). The sample contains one order sheet and one short brief. Keep them in a separate scratch workspace.
+
 ## Lifecycle
 
 Keep the app, private profile and dedicated project in separate directories. Only the hub needs the main working copy. Pick a small project with no sensitive data first. Do not use a home folder as the project.
@@ -63,11 +65,11 @@ Leave the hub running. A pairing lets the computer request assignments. It gives
 2. Stop the old program on that computer, back up the profile and open the new build under the same account. For a [portable 0.2 Mac worker](#upgrade-from-02), choose **Import the worker** and review local tools and model permissions again. Use the same profile for 0.3 and later.
 3. Check the returning ID, version and allowed adapters. On a Mac, check **Keep Display On While Hosting or Working** in the app menu. The hub can show the worker's request to macOS. It cannot measure the physical screen. Resume only the workers you paused for this update. Test a connection before moving on.
 
-On `main` the status and version filters work together. **Version not reported** means the worker supplied no version. A **different** version may be newer or older than the hub. Offline rows show the last version received. **Check Mac display** shows online Macs with missing, disabled or unsuccessful display requests. A paused worker can still have an assignment in flight and will appear under both **Paused** and **Busy** until the result arrives or the lease ends. The original 0.5.2 download shows individual details under **Manage**.
+In 0.5.8 and 0.5.9 the status and version filters work together. **Version not reported** means the worker supplied no version. A **different** version may be newer or older than the hub. Offline rows show the last version received. **Check Mac display** shows online Macs with missing, disabled or unsuccessful display requests. A paused worker can still have an assignment in flight and will appear under both **Paused** and **Busy** until the result arrives or the lease ends. The original 0.5.2 download shows individual details under **Manage**.
 
 ## Upgrade from 0.3.0
 
-Finish queued work, back up the project and profile, then quit the old program. If a login entry launches the old worker, remove it before changing installation paths. Reopen 0.5.2 with the same profile, project, address and ports. There is no import step for this update. Never start both copies with the same identity. Verify the device list, history and model policy. Older outstanding invitations remain usable until first use, expiry or cancellation. They have no searchable reference.
+Finish queued work, back up the project and profile, then quit the old program. If a login entry launches the old worker, remove it before changing installation paths. Reopen the updated app with the same profile, project, address and ports. There is no import step for this update. Never start both copies with the same identity. Verify the device list, history and model policy. Older outstanding invitations remain usable until first use, expiry or cancellation. They have no searchable reference.
 
 The hub can be upgraded first. The same profile-based approach applies to 0.3.1, 0.4.x and earlier 0.5 builds. Update workers individually for current limits and Mac display controls. Pair temporary phones again after restarting. From 0.5.7, a trusted Android phone reconnects to its original hub profile and project. Reopen paired workers with their existing profiles and use **Check connections**. Recreate login entries as needed.
 
@@ -105,7 +107,7 @@ Limits apply across workers. A zero limit pauses model dispatch even on local wo
 
 ## Worker permissions
 
-In **Devices**, open a paired worker and choose **Worker permissions**. A fresh pairing accepts locally offered capabilities with public search off. Saving creates an explicit allowlist for that worker ID. New capabilities then require a new selection. A worker cannot change this list by polling. Re-pairing creates a different identity.
+On a 0.5.9 hub, go to **Workers**, open a paired worker and choose **Worker permissions**. A fresh pairing accepts locally offered capabilities with public search off. Saving creates an explicit allowlist for that worker ID. New capabilities then require a new selection. A worker cannot change this list by polling. Re-pairing creates a different identity.
 
 - Select analysis, solo editing, team work and MCP patch review per adapter. For review and repair, allow file input because those steps receive proposed changes. Jobs containing project notes need permission for those notes. File verification needs file input, verification and the specific file tool.
 - Phone and automatic jobs also require their respective permissions. The phone scope, agent budget and project delivery settings still apply. MCP actions require a separate active workspace grant. Each switch controls an operation. Other allowed operations such as code search and diffs may still show file contents.
@@ -170,7 +172,7 @@ Each queued step inherits the hub’s queue policy at submission, initially 24 h
 
 ## Queue status
 
-**Source checkout of `main` after the 0.5.2 preview.** On the hub, select **Overview → View queue** or **Task history → In queue**. The overview lists reasons by step. A task may have an active step and several waiting steps. It appears once in the queue. Select the task to inspect each step and its worker, if one was selected.
+On a 0.5.8 or 0.5.9 hub, select **Overview → View queue** or **Task history → In queue**. The overview lists reasons by step. A task may have an active step and several waiting steps. It appears once in the queue. Select the task to inspect each step and its worker, if one was selected.
 
 ```sh
 loomfleet queue
@@ -216,7 +218,7 @@ By default, model inputs are limited to 50 UTF-8 files of up to 256,000 bytes ea
 
 Open **Settings → Permissions & limits** on the hub. Reset fills in defaults for review. Save, check the changes, then select **Apply**. If another window has changed the policy, a stale save is rejected. Reopen the form to review the current values.
 
-On `main` after 0.5.2, the form shows human-readable equivalents while you type. The confirmation lists each change, including the exact integer that will be saved. In this example, 168 hours is seven days. Zero removes the queue deadline for new tasks and makes a phone session until disconnect available for separate approval. An existing phone session keeps its original expiration.
+In 0.5.8 and 0.5.9, the form shows human-readable equivalents while you type. The confirmation lists each change, including the exact integer that will be saved. In this example, 168 hours is seven days. Zero removes the queue deadline for new tasks and makes a phone session until disconnect available for separate approval. An existing phone session keeps its original expiration.
 
 <img src="permission-review.png" alt="The confirmation compares five saved and new limits, including a 512 KiB file size and a 4 MiB total." width="420">
 

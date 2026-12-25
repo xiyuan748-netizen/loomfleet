@@ -12,14 +12,17 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
-VER = PROJECT["version"]
+# Release assets can be published on different schedules. Bumping the
+# development version alone must never change a public download URL.
+PORTABLE = "0.5.8"  # Windows, Linux, Android, Python wheel
+MAC = "0.5.9"
 REPO = PROJECT["urls"]["Repository"]
 SITE = "https://xiyuan748-netizen.github.io/loomfleet/"
-RELEASE = f"{REPO}/releases/tag/v{VER}"
-DOWNLOAD = f"{REPO}/releases/download/v{VER}/"
+RELEASE = f"{REPO}/releases"
+DOWNLOAD = f"{RELEASE}/download"
 FEEDBACK = REPO + "/discussions/1"
-CMD = f"uvx --from {DOWNLOAD}loomfleet-{VER}-py3-none-any.whl loomfleet demo --orders"
-TRIAL_ZIP = f"loomfleet-{VER}-samples.zip"
+CMD = f"uvx --from {DOWNLOAD}/v{PORTABLE}/loomfleet-{PORTABLE}-py3-none-any.whl loomfleet demo --orders"
+TRIAL_ZIP = "loomfleet-samples.zip"
 PATHS = {
     "arrow": "M5 12h14m-6-6 6 6-6 6",
     "back": "M3 10a9 9 0 1 1 2 8M3 4v6h6",
@@ -131,11 +134,12 @@ def page(zh=False):
     ]
     packages = ""
     for name, note, options in systems:
+        version = MAC if options[0][1].startswith("macos-") else PORTABLE
         links = "".join(
-            f'<a href="{DOWNLOAD}loomfleet-{VER}-{file}" aria-label="{name} {label}">{label}{icon("download")}</a>'
+            f'<a href="{DOWNLOAD}/v{version}/loomfleet-{version}-{file}" aria-label="{name} {label} {version}">{label}{icon("download")}</a>'
             for label, file in options
         )
-        packages += f'<li><div><h3>{name}</h3><p>{note}</p></div><div class="options">{links}</div></li>'
+        packages += f'<li><div><h3>{name} <small>· {version}</small></h3><p>{note}</p></div><div class="options">{links}</div></li>'
     return f"""<!doctype html>
 <html lang="{language}">
 <head>
@@ -169,7 +173,7 @@ def page(zh=False):
 <a class="repo" href="{REPO}">GitHub {icon("external")}</a></div></nav></header>
 <main id="main">
 <section class="hero wrap">
-<div class="copy"><div class="kicker"><span></span>{t("Open source", "开源项目")} <b>·</b> MIT <b>·</b> v{VER}</div>
+<div class="copy"><div class="kicker"><span></span>{t("Open source", "开源项目")} <b>·</b> MIT <b>·</b> {t("Preview", "预览版")}</div>
 <h1>{t("One project.", "一份项目，")}<br><em>{t("Many machines.", "多台电脑。")}</em></h1>
 <p class="dek">{intro}</p>
 <div class="actions"><a class="button primary" href="#download">{icon("download")}{t("Get Loomfleet", "下载 Loomfleet")}</a>
@@ -200,10 +204,10 @@ def page(zh=False):
 <section id="how" class="section wrap"><h2>{route}</h2><div class="steps">{steps}</div>
 <a href="pair/" class="next-pair">{t("Get the two-computer guide and sample files", "双机试用指南与示例文件")}{icon("arrow")}</a></section>
 <section id="download" class="section wrap downloads"><div>
-<div class="overline">LOOMFLEET / {VER}</div><h2>{t("Start with one computer", "一台电脑就能开始")}</h2>
+<div class="overline">LOOMFLEET / {t("Downloads", "下载")}</div><h2>{t("Start with one computer", "一台电脑就能开始")}</h2>
 <p>{t("Run the built-in demo first. To add a computer on your LAN, create a private invitation on the hub and open it on the worker.", "先试本机演示。加入同一局域网的其他电脑时，在总控创建邀请，单独发给对应的执行端打开。")}</p>
 <p class="small">{t("Early preview for trusted computers. The Mac app is ad hoc signed and not notarized. Windows builds are unsigned. Android is a companion to the desktop hub.", "仅在可信设备上试用。Mac 版使用临时签名，未经 Apple 公证。Windows 版未签名。安卓端用于控制电脑上的总控。")}</p>
-<div class="textlinks"><a href="{RELEASE}">{t("Release notes", "发布说明")}</a><a href="{DOWNLOAD}SHA256SUMS">SHA-256</a><a href="{guide}">{guide_text}</a></div></div>
+<div class="textlinks"><a href="{RELEASE}">{t("Release notes", "发布说明")}</a><a href="{DOWNLOAD}/v{MAC}/SHA256SUMS.txt">SHA-256 · {MAC}</a><a href="{DOWNLOAD}/v{PORTABLE}/SHA256SUMS">SHA-256 · {PORTABLE}</a><a href="{guide}">{guide_text}</a></div></div>
 <ul class="packages">{packages}</ul></section>
 <section class="invite wrap"><div><h2>{t("Did your first run work?", "第一次跑通了吗？")}</h2>
 <p>{t("Tell us your OS and the last step you reached. Keep private files and pairing codes out of the public thread.", "在公开讨论区留下一行系统版本和最后完成的步骤。请勿上传私人文件或配对码。")}</p></div>
@@ -275,7 +279,7 @@ def trial(zh, digest):
 </div></nav></header>
 <main class="wrap" id="main">
 <div class="intro"><div class="copy">
-<div class="kicker"><span></span>{t("Two computers", "双机试用")} <b>·</b> v{VER}</div>
+<div class="kicker"><span></span>{t("Two computers", "双机试用")} <b>·</b> LAN</div>
 <h1>{title}</h1><p class="dek">{description}</p>
 <div class="actions">
 <a class="button primary" download href="{root}{TRIAL_ZIP}">{icon("download")}{t("Sample files · ZIP", "下载示例文件 · ZIP")}</a>
@@ -330,7 +334,7 @@ def trial(zh, digest):
 
 <section class="guide" id="feedback"><h2>{t("How far did you get?", "你跑到了哪一步？")}</h2>
 <p>{t("Prepare one line here, then paste it in the public GitHub discussion if you choose. Keep addresses, files and pairing details private.", "可以在本页生成一行反馈，自行粘贴到公开的 GitHub 讨论区。请勿附上地址、真实文件或配对信息。")}</p>
-<div id="composer" hidden data-version="{VER}">
+<div id="composer" hidden>
 <label for="stage">{t("Last step", "最后一步")}</label>
 <select id="stage"><option value="">{t("Choose a step", "选择试用进度")}</option>{choices}</select>
 <div id="response" hidden><p id="line"></p><button type="button" class="button plain" id="copy-status">{icon("copy")}{t("Copy feedback", "复制反馈")}</button></div>

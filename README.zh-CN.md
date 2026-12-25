@@ -1,6 +1,6 @@
 # Loomfleet
 
-[English](README.md) · **[免安装体验](https://xiyuan748-netizen.github.io/loomfleet/zh/)** · [下载 0.5.8](https://github.com/xiyuan748-netizen/loomfleet/releases/tag/v0.5.8) · [首批试用反馈](https://github.com/xiyuan748-netizen/loomfleet/discussions/1) · [中文指南](docs/getting-started.zh-CN.md) · [MIT](LICENSE)
+[English](README.md) · **[免安装体验](https://xiyuan748-netizen.github.io/loomfleet/zh/)** · [双机试用](https://xiyuan748-netizen.github.io/loomfleet/zh/pair/) · [下载](https://xiyuan748-netizen.github.io/loomfleet/zh/#download) · [首批试用反馈](https://github.com/xiyuan748-netizen/loomfleet/discussions/1) · [中文指南](docs/getting-started.zh-CN.md) · [MIT](LICENSE)
 
 **把项目留在一台电脑，让其他电脑上的 Agent 和工具接单。** 比如，在笔记本上选一份文稿，交给另一台 Mac 上的 OpenCode 复核，再让 Linux 主机核对表格。执行端只需接收你选择的文件。你可以查看差异后写入，也可以授权 Agent 自主交付。
 
@@ -16,6 +16,8 @@ uvx --from https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5
 ```
 
 运行成功会显示 `PASS`。订单 **1002** 在第 3 行缺少数量，订单 **1003** 在第 4 行少了地区列。第三个进程核对文件摘要，结束后清理演示目录。
+
+**[用两台电脑试一单](https://xiyuan748-netizen.github.io/loomfleet/zh/pair/)**。示例资料只放在 A，只把 `orders.csv` 发给 B，检查是否由 B 查出了订单 `1002`。第二个示例可选用 OpenCode 或 Codex 从文稿中摘录指定的一行。
 
 **[告诉我们你跑到哪一步](https://github.com/xiyuan748-netizen/loomfleet/discussions/1)**。只需系统、版本和最后完成的步骤。欢迎使用虚构数据描述你的实际需求。请勿上传私人文件、设备地址或邀请。
 
@@ -36,13 +38,13 @@ uvx --from https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5
 
 | 操作系统 | 下载 | 启动方式 |
 | --- | --- | --- |
-| macOS 13 及以上 | [Apple 芯片和 Intel 通用版](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-macos-universal.zip) | 打开 **Loomfleet.app** |
+| macOS 13 及以上 | [Apple 芯片和 Intel 通用版 · 0.5.9](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.9/loomfleet-0.5.9-macos-universal.zip) | 打开 **Loomfleet.app** |
 | Windows | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-windows-x64.zip) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-windows-arm64.zip) | 双击 **Start.cmd** |
 | Linux，glibc | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-linux-x64.tar.gz) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-linux-arm64.tar.gz) | 运行 `./Start.sh` |
 | Linux，musl | [x64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-linux-x64-musl.tar.gz) · [ARM64](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-linux-arm64-musl.tar.gz) | 运行 `./Start.sh` |
 | Android 8 及以上 | [安卓签名预览版 APK](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-android.apk) | [连接已运行的电脑总控](docs/phone.zh-CN.md) |
 
-这是供可信设备试用的预发布版。请核对[发行包 SHA-256 校验值](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/SHA256SUMS)。Mac 版仅做了本地临时签名，尚未通过 Apple 公证。Windows 版未签名。OpenCode 的实际调用在 macOS 上验证。若系统阻止打开，请遵循所在组织的安全要求，也可选择[源码安装](#从源码运行)。
+这是供可信设备试用的预发布版。请按版本核对 SHA-256 校验值，分别见 [Mac 0.5.9](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.9/SHA256SUMS.txt) 和 [Windows、Linux、安卓及 Python 包 0.5.8](https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/SHA256SUMS)。Mac 版仅做了本地临时签名，尚未通过 Apple 公证。Windows 版未签名。OpenCode 的实际调用在 macOS 上验证。若系统阻止打开，请遵循所在组织的安全要求，也可选择[源码安装](#从源码运行)。
 
 1. 首次打开选「体验本机演示」。三个独立进程会收到同一份示例文件、核对内容并回传结果。演示退出时清理临时目录。
 2. 选择这台电脑做总控，在工作台点击「运行示例质检」。先看四条示例订单中哪些有空值、哪些缺列。
@@ -88,6 +90,8 @@ uvx --from https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5
 
 ## 自定义权限
 
+0.5.9 总控可在「设备 → 设备权限」里分别控制各台电脑的任务类型、文件工具、MCP 操作及网页搜索。搜索默认关闭。启用前需要更新对应的执行端，并在该设备上允许委托搜索。[设备权限与搜索](docs/getting-started.zh-CN.md#设备权限与搜索)
+
 「设置 → 权限与限制 → 调整限制」提供 15 项配置，涵盖文件、设备、手机、授权、并发、排队和搜索。多数业务上限可填 0 取消。永久授权和手机直至断开仍需逐次确认。[设置示例和安全边界](docs/getting-started.zh-CN.md#权限与限制)
 
 ## 一天能用多少次
@@ -98,12 +102,12 @@ uvx --from https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5
 
 ## 从源码运行
 
-以下命令安装 0.5.8。手机可直接安装同版本的 APK，也可[单独构建安卓端](android/README.md)。
+以下命令安装 0.5.9。手机可直接安装 0.5.8 版 APK，也可[单独构建安卓端](android/README.md)。
 
 准备 Git、Python 3.11 及以上版本，激活虚拟环境后运行以下命令。首次安装依赖需要联网。
 
 ```sh
-git clone --branch v0.5.8 --depth 1 https://github.com/xiyuan748-netizen/loomfleet.git
+git clone --branch v0.5.9 --depth 1 https://github.com/xiyuan748-netizen/loomfleet.git
 cd loomfleet
 python -m pip install .
 loomfleet demo --orders
