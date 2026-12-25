@@ -9,7 +9,7 @@ import json
 import re
 from pathlib import Path
 
-from . import artifacts, budget, console, lookup, scheduling
+from . import artifacts, autodelivery, budget, console, lookup, scheduling
 from . import mesh as m
 from . import workspace as ws
 from .recipes import BUILTINS
@@ -93,6 +93,7 @@ def authorize(data):
         workers=list(workers),
         files=list(files),
         models=models,
+        autonomous=models and autodelivery.enabled(),
         engines=engines,
         manage=manage,
         hours=hours,
@@ -171,6 +172,7 @@ def summary(phone, run):
         ended=run.get("ended"),
         sample=bool(run.get("sample")),
         merged=bool(run.get("merged")),
+        autonomous=bool(run.get("autonomous")),
         reverted=bool(run.get("reverted")),
     )
 
@@ -223,6 +225,7 @@ def board(phone, data):
         if phone["models"]
         else None,
         models=phone["models"],
+        autonomous=bool(phone.get("autonomous") and autodelivery.enabled()),
         manage=phone["manage"],
         files=[dict(name=p, text=m.valid(p)) for p in phone["files"]],
         runs=[summary(phone, r) for r in rows],

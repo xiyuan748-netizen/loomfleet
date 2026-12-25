@@ -389,8 +389,8 @@ const paidModes = {
   single: [
     t("Single assignment", "单项任务"),
     t(
-      "One task followed by a review. Apply any edits on the hub.",
-      "执行一个任务并复核，文件修改需回到电脑确认。",
+      "One task followed by an Agent review.",
+      "执行一个任务，再由 Agent 复核。",
     ),
   ],
 };
@@ -516,7 +516,10 @@ function explain() {
         ),
       );
     tips.push(
-      t(
+      state.autonomous ? t(
+        "The hub applies approved changes automatically. Review and repair can incur model charges.",
+        "总控将在复核通过后自动合并。复核和修正可能产生模型费用。"
+      ) : t(
         "A task can use several model steps. Approval to write files stays on the computer.",
         "任务可能使用多个模型步骤，文件写入仍需在电脑上确认。",
       ),
@@ -617,7 +620,7 @@ async function submit() {
         "已配置的 Agent 可能将数据发送给服务商并产生费用，包括复核和重试。",
       ),
     ].join(" · ");
-    if (
+    if (!state.autonomous &&
       !(await confirmAction(
         t("Use the computer's Agent?", "调用电脑上的 Agent？"),
         msg,
@@ -663,6 +666,8 @@ function detail(r) {
               "请回到总控电脑查看差异并决定是否写入。项目尚未改动。",
             ),
           )
+        : r.merged && r.autonomous && !r.reverted
+          ? hint(t("Agent review passed and the hub applied the changes.", "Agent 复核通过，总控已自动合并。"))
         : working && explain
           ? hint(explain)
           : "";

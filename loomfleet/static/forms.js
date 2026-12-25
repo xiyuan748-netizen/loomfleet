@@ -597,7 +597,8 @@ export async function preferences(title) {
  ${field(t("Worker address", "设备连接地址"), "endpoint", `<input id="endpoint" placeholder="${t("Auto-detect LAN", "自动选择局域网地址")}" value="${h(prefs.endpoint)}">`, t("IP or DNS name only. Applies to new invitations.", "只填写 IP 或域名，对新邀请生效。"))}
 
  ${check("", t("Apply approved model changes automatically", "模型复核通过后自动写入项目"), prefs.auto, 'id="auto"')}
- <p class="subtext">${t("Keep this off for manual review. MCP proposals always require owner approval.", "默认关闭，保留人工验收。MCP 提案始终需要总控确认。")}</p>
+ ${check("", t("Autonomous delivery for all Agent tasks", "AI 自主交付所有任务"), prefs.autonomous, 'id="autonomous"')}
+ <p class="subtext">${t("Includes new phone sessions and MCP patches. Agents review and repair changes before writing. Model usage can incur charges. You can undo a delivery in its task details.", "包括新授权的手机任务和 MCP 补丁。Agent 负责复核、修正和合并，可能产生模型费用。可在任务详情中撤销写入。")}</p>
  <div class="actions">${submit(t("Save workspace", "保存工作区"), "settings-form")}</div></form>
  <form id="agent-form" class="card padded form">
  <h2>${t("Agents on this computer", "本机 Agent")}</h2>
@@ -627,9 +628,16 @@ export async function preferences(title) {
  }</div></section>
  </div></div>`;
   function bind() {
+    $("#autonomous").addEventListener("change", () => {
+      if ($("#autonomous").checked) $("#auto").checked = true;
+    });
+    $("#auto").addEventListener("change", () => {
+      if (!$("#auto").checked) $("#autonomous").checked = false;
+    });
     bindForm("#settings-form", async () => {
       const project = $("#project").value.trim();
       const auto = $("#auto").checked;
+      const autonomous = auto && $("#autonomous").checked;
       if (
         project !== prefs.project &&
         !(await confirmDialog(
@@ -645,10 +653,13 @@ export async function preferences(title) {
         return;
       if (
         auto &&
-        (!prefs.auto || project !== prefs.project) &&
+        (!prefs.auto || project !== prefs.project || (autonomous && !prefs.autonomous)) &&
         !(await confirmDialog(
-          t("Allow automatic writes?", "允许自动写入项目？"),
-          t(
+          autonomous ? t("Enable autonomous delivery?", "启用 AI 自主交付？") : t("Allow automatic writes?", "允许自动写入项目？"),
+          autonomous ? t(
+            "Approved changes will be written automatically. This includes new model-enabled phone sessions and new patches from authorized MCP grants. Review and repair may incur model charges.",
+            "Agent 复核通过后将直接写入。适用于新授权的手机模型任务，以及已有和新增 MCP 授权提交的新补丁。复核和修正可能产生模型费用。"
+          ) : t(
             "After model review and optional checks, new tasks can modify files in this project without another prompt.",
             "新任务在模型复核及可选检查通过后，将直接修改项目文件，不再提示确认。",
           ),
@@ -660,6 +671,7 @@ export async function preferences(title) {
       await api("settings", {
         project,
         auto,
+        autonomous,
         memory: $("#memory").value,
         endpoint: $("#endpoint").value.trim(),
       });

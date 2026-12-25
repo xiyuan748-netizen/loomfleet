@@ -9,6 +9,10 @@ from . import filepolicy
 from . import mesh as m
 
 
+class VersionChanged(ValueError):
+    """A project file differs from the snapshot, before any write."""
+
+
 def current(path):
     if not path.exists():
         return None
@@ -26,6 +30,8 @@ def change(root, path, old, new):
     if new is None:
         # Only a new file created by this proposal, with content rechecked above.
         target.unlink()
+    elif old is None:
+        m.atomic(target, new, create_only=True)
     else:
         m.atomic(target, new)
 
@@ -54,7 +60,7 @@ def preview(run, undo=False):
     edits = m.loadfiles(run, "edits")
     m.validate(edits, staged=True)
     m.check(edits, "No changes to deliver.")
-    expected = run.get("delivery_hash")
+    expected = run.get("delivery_hash") or run.get("review_input_hash")
     fingerprint = m.sha(m.dump([base, edits]).encode())
     m.check(
         not expected or expected == fingerprint,
@@ -76,9 +82,10 @@ def preview(run, undo=False):
         observed = current(m.safe(run["root"], path))
         if recovering and observed == new:
             continue
-        m.check(
-            observed == old, "File changed since review. Original preserved at " + path
-        )
+        if observed != old:
+            raise VersionChanged(
+                "File changed since review. Original preserved at " + path
+            )
         if old != new:
             changes.append((path, old, new))
     return changes, fingerprint
@@ -86,6 +93,12 @@ def preview(run, undo=False):
 
 def apply(run, undo=False):
     changes, fingerprint = preview(run, undo)
+    _commit(run, changes, fingerprint, undo)
+
+
+def _commit(run, changes, fingerprint, undo=False):
+    """Journal a validated plan, recheck each path and undo partial writes."""
+    recovering = run["status"] == "merging"
     run.update(
         status="merging",
         direction="undo" if undo else "apply",
@@ -112,7 +125,11 @@ def apply(run, undo=False):
             )
         # Keep the intent in the database for interrupted resumptions.
         run.update(status="merging", error=message)
-        if not unresolved:
+        if not recovering and not written and isinstance(exc, FileExistsError):
+            # A concurrent exclusive create failed before our first write.
+            run.update(status="done" if undo else "ready")
+            run.pop("direction", None)
+        elif not unresolved:
             try:
                 base = m.loadfiles(run, "base")
                 edits = m.loadfiles(run, "edits")

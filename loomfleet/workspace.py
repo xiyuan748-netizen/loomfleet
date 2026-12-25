@@ -423,6 +423,8 @@ def access(a, node):
                         return matches
         return matches
     if tool == "remote_apply_patch":
+        from . import autodelivery
+
         # Compare and swap a whole text file into a proposal, never write directly.
         edits = a["edits"]
         m.check(edits and set(edits) <= set(g["write"]), "write not granted")
@@ -451,6 +453,7 @@ def access(a, node):
         )
         m.storefiles(r, "base", base)
         m.deliver(r, edits)
+        autodelivery.enqueue_patch(r, a["grant"], g, edits, base)
         m.S["runs"][r["id"]] = r
         g["runs"].append(r["id"])
         return {"run": r["id"]}
@@ -481,6 +484,9 @@ def access(a, node):
             "png": base64.b64encode(b"".join(checked_block(d) for d in ds)).decode()
         }
     if tool == "remote_run_tests" and g.get("test"):
+        if r.get("autonomous") and rid in g["runs"]:
+            # The signed-off patch already has a verification step attached.
+            return {"run": rid, "status": r["status"], "recipe": g["test"]}
         m.check(
             rid in g["runs"] and r["status"] == "ready" and not r.get("verify"),
             "only one test request per fresh proposal",

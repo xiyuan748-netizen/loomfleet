@@ -280,6 +280,7 @@ def prepare(folder, destination, *, keep_project=False):
         state.update(
             project=old if keep_project else str(destination / "Project"),
             auto=False,
+            autonomous=False,
             grants={},
             tickets={},
             invite_labels={},
@@ -297,6 +298,8 @@ def prepare(folder, destination, *, keep_project=False):
         filepolicy.rules(Path(old) if keep_project else folder / "Project")
         for index, run in enumerate(state["runs"].values()):
             run["auto"] = False
+            run.pop("autonomous", None)
+            run.pop("review_grant", None)
             if run["root"] != old:
                 run["root"] = str(destination / "detached")
                 if run["status"] in ("working", "merging", "ready"):

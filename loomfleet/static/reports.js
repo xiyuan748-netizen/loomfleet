@@ -329,6 +329,9 @@ function reportBody(r) {
  <h3>${h(goals(r))}</h3><p>${h([kind, timestamp(r.created), fmt(files.length) + t(files.length === 1 ? " file" : " files", " 个文件")].join(" · "))}</p>
  </div>${maybe(r.phone, hint(t("Sent from phone · ", "手机派发 · ") + r.phone))}${maybe(r.error, hint(taskError(r.error), "warn"))}
  ${maybe(r.status === "ready", hint(t("Review the diff before writing to your project.", "请先查看差异，确认后才会写入项目。")))}
+ ${maybe(r.autonomous && r.status === "working", hint(t("Agents will apply approved changes after all required checks pass.", "AI 自主交付已开启。复核和必要检查通过后会自动合并。")))}
+ ${maybe(r.autonomous && r.merged && !r.reverted, hint(t("Reviewed and applied automatically. You can undo this delivery.", "Agent 已复核并自动合并。需要时可撤销写入。")))}
+ ${maybe(r.already_applied, hint(t("The same content was already present. No files were changed.", "文件内容已一致，无需重复写入。")))}
  ${maybe(summary, `<section><h3>${t("Summary", "结论")}</h3><p class="prose">${h(summary)}</p></section>`)}
  ${
    showOutput

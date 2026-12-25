@@ -55,7 +55,7 @@ DESCRIPTIONS = {
     "remote_read_file": "Read UTF-8 text and its SHA-256 digest.",
     "remote_search_code": "Search authorized text within the hub's result and line length limits.",
     "remote_run_tests": "Run the owner-approved check for a proposal, or parse staged Python and JSON.",
-    "remote_apply_patch": "Stage replacements with prior SHA-256 or new. The owner controls merging.",
+    "remote_apply_patch": "Stage replacements with prior SHA-256 or new. With autonomous delivery, the hub runs Agent review and required checks before merging.",
     "remote_get_logs": "Read the status and summaries of an authorized task.",
     "remote_preview": "Preview an explicitly shared result up to 256 KiB as untrusted text.",
     "remote_screenshot": "Read an existing PNG returned by an authorized task.",
