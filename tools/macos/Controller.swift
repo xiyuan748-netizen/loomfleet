@@ -269,6 +269,7 @@ final class Controller: ObservableObject {
 
   func save(_ choices: Inventory, model: String, name: String, cache: Int) {
     var args = ["agents", "--cache-mib", String(cache)]
+    args += [choices.delegate_search ? "--delegate-search" : "--no-delegate-search"]
     args += ["--name", name.trimmingCharacters(in: .whitespacesAndNewlines)]
     if choices.allowed.contains("ollama") { args += ["--model", model] }
     if choices.allowed.contains("opencode") && !choices.custom.contains("opencode") {

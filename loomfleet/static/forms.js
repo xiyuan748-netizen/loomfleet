@@ -705,6 +705,7 @@ export async function preferences(title) {
         allow,
         model: $("#ollama")?.value.trim() || undefined,
         opencode_model: $("#opencode-model")?.value.trim(),
+        delegate_search: $("#delegate-search").checked,
         agent_seconds: $("#agent-seconds").valueAsNumber,
         max_input_mib: $("#file-tool-input").valueAsNumber,
       });

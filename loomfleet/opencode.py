@@ -108,7 +108,7 @@ def _worker_settings(home):
     return config
 
 
-def environment(tmp, model="", *, probe=False):
+def environment(tmp, model="", *, probe=False, web_search=False):
     """Keep native provider auth on this worker, but start a clean task profile."""
     home = Path.home()
     config = {} if probe else _worker_settings(home)
@@ -117,6 +117,8 @@ def environment(tmp, model="", *, probe=False):
             raise ValueError
         config["model"] = model
     deny = {"*": "deny"}
+    if web_search and not probe:
+        deny["websearch"] = "allow"
     config.update(
         autoupdate=False,
         snapshot=False,
@@ -128,7 +130,9 @@ def environment(tmp, model="", *, probe=False):
             "loomfleet": {
                 "mode": "primary",
                 "permission": deny,
-                "prompt": "Return only the requested JSON object. Do not use tools.",
+                "prompt": "Only use websearch. Return only the requested JSON object."
+                if web_search and not probe
+                else "Return only the requested JSON object. Do not use tools.",
             }
         },
     )
@@ -190,10 +194,12 @@ def environment(tmp, model="", *, probe=False):
         OPENCODE_DISABLE_SHARE="true",
         OPENCODE_EXPERIMENTAL_DISABLE_FILEWATCHER="true",
     )
+    if web_search and not probe:
+        env["OPENCODE_ENABLE_EXA"] = "true"
     return env
 
 
-def answer(stream):
+def answer(stream, *, web_search=False):
     """Only return a finished assistant reply. Never forward the event stream."""
     invalid = OpenCodeError("INCOMPLETE")
     parts = []
@@ -211,6 +217,14 @@ def answer(stream):
         part = event.get("part")
         if kind == "error" or "error" in event:
             raise OpenCodeError(classify(line, ""))
+        if (
+            web_search
+            and not finished
+            and kind == "tool_use"
+            and isinstance(part, dict)
+            and part.get("tool") == "websearch"
+        ):
+            continue
         if kind in ("tool_use", "tool_call", "permission", "question"):
             raise OpenCodeError("TOOLS")
         if kind == "reasoning":
@@ -221,6 +235,10 @@ def answer(stream):
             parts.append(part["text"])
         elif kind == "step_finish" and part.get("reason") == "stop":
             finished = True
+        elif (
+            web_search and kind == "step_finish" and part.get("reason") == "tool-calls"
+        ):
+            parts.clear()
         elif kind != "step_start":
             raise invalid
     if not finished or not parts:
@@ -237,12 +255,12 @@ def answer(stream):
     return text
 
 
-def _prepare(tmp, model, *, probe=False):
+def _prepare(tmp, model, *, probe=False, web_search=False):
     cli = executable()
     if not cli:
         raise OpenCodeError("MISSING")
     try:
-        return cli, environment(tmp, model, probe=probe)
+        return cli, environment(tmp, model, probe=probe, web_search=web_search)
     except (OSError, TypeError, ValueError, RuntimeError):
         raise OpenCodeError("CONFIG") from None
 
@@ -307,10 +325,10 @@ _RUN_ARGS = (
 _REQUIRED_FLAGS = frozenset(x for x in _RUN_ARGS if x.startswith("--"))
 
 
-def infer(prompt, tmp, stop, timeout, model):
+def infer(prompt, tmp, stop, timeout, model, *, web_search=False):
     from . import mesh, node
 
-    cli, env = _prepare(tmp, model)
+    cli, env = _prepare(tmp, model, web_search=web_search)
     started = time.monotonic()
 
     def on_error(rc, stdout, stderr):
@@ -330,7 +348,7 @@ def infer(prompt, tmp, stop, timeout, model):
             read_limit=16 * mesh.LIMIT,
             on_error=on_error,
         )
-        return answer(stream)
+        return answer(stream, web_search=web_search)
     except OpenCodeError as error:
         if stop.is_set():
             raise OpenCodeError("STOPPED") from None

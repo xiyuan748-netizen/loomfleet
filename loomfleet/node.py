@@ -22,7 +22,7 @@ import time
 from functools import partial
 from pathlib import Path
 
-from . import __version__, agents, network, power, recipes
+from . import __version__, agents, network, power, recipes, worker_policy
 from . import mesh as m
 from . import workspace as ws
 
@@ -154,6 +154,14 @@ def local_config():
     return agents.load(folder())
 
 
+def can_search(tools, engine):
+    return (
+        tools.get("delegate_search") is True
+        and engine in worker_policy.SEARCH
+        and engine not in tools.get("agents", {})
+    )
+
+
 def info():
     tools = local_config()
     engines = ["builtin", *agents.inventory(tools)["active"]]
@@ -165,6 +173,7 @@ def info():
         cpu=os.cpu_count() or 1,
         arch=platform.machine(),
         engines=engines,
+        search=[e for e in engines if can_search(tools, e)],
         local_ollama="ollama" in engines,
         load=round(os.getloadavg()[0] / (os.cpu_count() or 1), 2)
         if hasattr(os, "getloadavg")
@@ -403,6 +412,8 @@ def execute(j, call, tmp, stop):
     m.check(
         eng in agents.inventory(tools)["active"], "Engine is disabled on this worker."
     )
+    web = j.get("web_search") is True
+    m.check(not web or can_search(tools, eng), "Web search is disabled on this worker.")
     if j.get("skill"):
         p = tools["skills"][j["skill"]] + "\n" + p
     if eng == "codex":
@@ -415,6 +426,8 @@ def execute(j, call, tmp, stop):
             "unified_exec",
             "--disable",
             "plugins",
+            "-c",
+            'web_search="live"' if web else 'web_search="disabled"',
             "--ephemeral",
             "--ignore-user-config",
             "--skip-git-repo-check",
@@ -429,7 +442,18 @@ def execute(j, call, tmp, stop):
             shutil.which("claude") or "claude",
             "-p",
             "--tools",
-            "",
+            "WebSearch" if web else "",
+            *(
+                [
+                    "--allowedTools",
+                    "WebSearch",
+                    "--strict-mcp-config",
+                    "--mcp-config",
+                    '{"mcpServers":{}}',
+                ]
+                if web
+                else []
+            ),
             "--no-session-persistence",
             "--output-format",
             "text",
@@ -443,6 +467,7 @@ def execute(j, call, tmp, stop):
             stop,
             tools.get("agent_seconds", 720),
             tools.get("opencode_model", ""),
+            **({"web_search": True} if web else {}),
         )
     elif eng == "ollama":
         from . import localmodel

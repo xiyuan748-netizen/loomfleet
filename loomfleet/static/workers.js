@@ -327,7 +327,7 @@ on("worker", (id) => {
   const body = `<div id="worker-progress" role="status" ${message ? "" : "hidden"}>${message ? hint(message, n.busy ? "warn" : "info") : ""}</div>
     ${local ? "" : updateSteps(n)}
     <div id="worker-info" class="stack" data-worker="${h(id)}">${properties(id, n)}</div>
-    ${!local ? hint(t("This worker controls its own model permissions.", "模型使用权限由执行设备的机主决定。")) : ""}`;
+    ${!local ? button(t("Worker permissions", "设备权限"), "worker-policy", "lock", "", id) : ""}`;
   const sheet = dialog(
     nodeName(id),
     body,
@@ -376,4 +376,126 @@ on("disable", async (id, btn) => {
   await api("disable", { id, paused: btn.dataset.pause === "true" });
   if (btn.isConnected) $("#sheet").close();
   await ctx.refresh();
+});
+
+const policyLabels = {
+  probe: t("Connectivity checks", "连通性检查"),
+  inputs: t(
+    "Receive selected files and file jobs",
+    "接收所选文件和文件工具任务",
+  ),
+  memory: t("Accept jobs with project notes", "接收含项目记忆的任务"),
+  verification: t(
+    "Verify staged changes using file tools",
+    "使用文件工具验证待交付修改",
+  ),
+  automatic: t("Join automatic delivery jobs", "参与自动交付任务"),
+  phone: t("Accept phone jobs", "接收手机任务"),
+  report: t("Analysis", "分析报告"),
+  single: t("Solo edits", "单人修改"),
+  team: t("Team jobs", "团队任务"),
+  proposal: t("Review MCP patches", "审核 MCP 补丁"),
+  search: t("Public web search", "公开网页搜索"),
+  list_files: t("List files", "列出文件"),
+  get_structure: t("View structure", "查看结构"),
+  read_file: t("Read files", "读取文件"),
+  search_code: t("Search code", "搜索代码"),
+  preview: t("Preview", "预览"),
+  get_diff: t("Read diffs", "查看差异"),
+  get_logs: t("Read logs", "读取日志"),
+  screenshot: t("Screenshots", "查看截图"),
+  apply_patch: t("Propose patches", "提出补丁"),
+  run_tests: t("Request tests", "请求测试"),
+};
+
+const policyForms = new WeakMap();
+on("worker-policy", async (id) => {
+  const origin = $("#worker-info");
+  const views = await api("worker_policy", { id });
+  if (!origin?.isConnected || !$("#sheet").open) return;
+  const v = views[id];
+  const groups = new Map();
+  for (const key of v.options) {
+    const [kind, name, action] = key.split(":");
+    const group =
+      kind === "agent"
+        ? "Agent · " + name
+        : kind === "mcp"
+          ? "MCP"
+          : kind === "recipes"
+            ? t("File tools", "文件工具")
+            : kind === "skills"
+              ? t("Skills", "技能")
+              : t("Dispatch", "派单");
+    const label =
+      kind === "recipes" || kind === "skills"
+        ? name
+        : policyLabels[action || name || kind];
+    if (!groups.has(group)) groups.set(group, []);
+    groups
+      .get(group)
+      .push(
+        `<label><input type="checkbox" name="permission" value="${h(key)}" ${v.selected.includes(key) ? "checked" : ""}> ${h(label)}</label>`,
+      );
+  }
+  const count = Object.keys(views).length;
+  const sheet = dialog(
+    t("Permissions · ", "设备权限 · ") + v.name,
+    hint(
+      t(
+        "Only locally enabled capabilities are available. MCP still requires a workspace grant. Revoking a permission stops affected active runs. Newly detected capabilities start disabled after saving.",
+        "仅可分配设备已开放的能力。MCP 仍需工作区授权。撤权会停止受影响的运行中任务。保存后新增能力默认关闭。",
+      ),
+    ) +
+      `<div id="policy-form" class="stack">${Array.from(groups, ([name, items]) => `<fieldset class="stack"><legend>${h(name)}</legend>${items.join("")}</fieldset>`).join("")}
+   ${hint(t("Search queries go to external services. If search is absent, update the worker and delegate search in Agent settings.", "搜索词会发送给外部服务。若没有搜索选项，请升级执行端并在 Agent 设置中允许委托搜索。"), "warn")}
+   ${count > 1 ? `<label><input type="checkbox" id="policy-all"> ${t("Replace permissions on all paired workers", "覆盖全部已配对子设备的权限")} (${count})</label>` : ""}</div>`,
+    button(t("Clear selection", "清空选择"), "clear-policy") +
+      button(
+        t("Save permissions", "保存权限"),
+        "save-policy",
+        "lock",
+        "primary",
+        id,
+      ),
+  );
+  policyForms.set(sheet.querySelector("#policy-form"), views);
+});
+on("clear-policy", () => {
+  for (const box of document.querySelectorAll("#policy-form [name=permission]"))
+    box.checked = false;
+});
+on("save-policy", async (id) => {
+  const form = $("#policy-form");
+  const views = policyForms.get(form);
+  const all = !!$("#policy-all")?.checked;
+  const keys = all ? Object.keys(views) : [id];
+  const previous = Object.fromEntries(
+    keys.map((key) => [key, views[key].previous]),
+  );
+  const selected = Array.from(
+    form.querySelectorAll("[name=permission]:checked"),
+    (box) => box.value,
+  );
+  if (
+    all &&
+    !(await confirmDialog(
+      t("Replace all worker permissions?", "覆盖所有子设备权限？"),
+      t(
+        "Every paired worker, including offline workers, will keep only matching selected capabilities. Other permissions will be removed.",
+        "所有已配对设备（含离线）仅保留本次勾选且设备支持的能力，其他权限将被移除。",
+      ),
+      t("Replace", "确认覆盖"),
+      true,
+    ))
+  )
+    return;
+  const result = await api("worker_policy", { id, selected, all, previous });
+  if (form.isConnected) $("#sheet").close();
+  notify(
+    t(
+      `Updated ${result.updated} workers. Stopped ${result.stopped} runs.`,
+      `已更新 ${result.updated} 台设备，停止 ${result.stopped} 个任务。`,
+    ),
+  );
 });

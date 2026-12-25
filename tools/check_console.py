@@ -203,6 +203,18 @@ def check_worker_update(page, control, locale):
     assert not control("board")["nodes"][uid]["paused"]
     page.locator("[data-do=reset-workers]").click()
     assert not check.input_value() and not page.locator("#worker-query").input_value()
+    page.locator("#worker-query").fill(uid)
+    manage.click()
+    page.locator("[data-do=worker-policy]").click()
+    permission = page.locator('input[value="agent:codex:team"]')
+    permission.uncheck()
+    page.locator("[data-do=save-policy]").click()
+    page.locator("#policy-form").wait_for(state="hidden")
+    manage.click()
+    page.locator("[data-do=worker-policy]").click()
+    permission.wait_for()
+    assert not permission.is_checked()
+    page.locator("#sheet [data-do=close]").click()
     page.locator("#worker-query").fill("opencode")
     page.locator(f'[data-do=use-opencode][data-key="{uid}"]').click()
     assert page.locator("#mode").input_value() == "report"

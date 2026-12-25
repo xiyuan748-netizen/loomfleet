@@ -103,6 +103,21 @@ Use **Overview → Model steps today → Limits**, or run one of the following o
 
 Limits apply across workers. A zero limit pauses model dispatch even on local workers. A lower limit will leave already assigned work running. Raising or removing a limit can allow queued work to start immediately. A policy change recomputes usage from the day's counters and does not reset them. Counts reset at midnight on the hub's local clock. Provider fees and throttling still apply. Configure spending controls with the account owner.
 
+## Worker permissions
+
+In **Devices**, open a paired worker and choose **Worker permissions**. A fresh pairing accepts locally offered capabilities with public search off. Saving creates an explicit allowlist for that worker ID. New capabilities then require a new selection. A worker cannot change this list by polling. Re-pairing creates a different identity.
+
+- Select analysis, solo editing, team work and MCP patch review per adapter. For review and repair, allow file input because those steps receive proposed changes. Jobs containing project notes need permission for those notes. File verification needs file input, verification and the specific file tool.
+- Phone and automatic jobs also require their respective permissions. The phone scope, agent budget and project delivery settings still apply. MCP actions require a separate active workspace grant. Each switch controls an operation. Other allowed operations such as code search and diffs may still show file contents.
+- Use **Replace permissions on all paired workers** to overwrite the lists on all current workers, including offline ones. Each retains only selected capabilities that it last advertised. This excludes the hub. Names of custom tools and skills may refer to different commands on different machines. Check them before applying to all.
+- Revoking access cancels affected running assignments and invalidates their leases. The worker learns at its next check. This cannot recall data already sent, undo earlier work or guarantee termination of a provider request. Queued jobs wait for an eligible worker. If another operator changes permissions, reopen the panel before saving.
+
+### Public web search
+
+Update the worker and allow search delegation once in its Agent settings or run `loomfleet agents --delegate-search` there. After the next poll, select **Public web search** for each desired adapter on the hub. To withdraw delegation on the worker use `loomfleet agents --no-delegate-search`. Older workers still honor hub scheduling restrictions because the hub filters assignments before sending them.
+
+The setting requests [Codex live search](https://developers.openai.com/codex/config-reference/), [Claude Code WebSearch](https://code.claude.com/docs/en/cli-reference) or [OpenCode websearch](https://opencode.ai/docs/permissions/) on every new job assigned to the selected adapter. Support depends on the local CLI, provider and account. Queries may disclose task data to external search providers and may incur charges. Keep search off for sensitive tasks. No general shell, arbitrary URL fetching or remote installation is granted. Model API traffic remains separate. Custom adapters and file tools run with their own local permissions. These controls govern Loomfleet dispatch and do not act as an operating system firewall.
+
 ## Run OpenCode on one worker
 
 1. On the chosen worker, install the [OpenCode CLI](https://opencode.ai/v1/docs/cli/) and configure a working model under the account running Loomfleet. Keep the worker's existing pairing when [upgrading](#update-one-worker-at-a-time).
@@ -118,7 +133,7 @@ loomfleet run "Summarize this brief" --mode report --files brief.md --engine ope
 
 The first command replaces the allowed list. To allow only OpenCode use `loomfleet agents --allow opencode`. To select a model on the worker use `loomfleet agents --opencode-model provider/model` or pass `""` to clear the override. Both adapters can stay enabled. Explicit OpenCode tasks never fall back to Codex. **Automatic** can select any allowed agent. Disabling an adapter on a worker prevents future calls and leaves already running calls alone.
 
-The built-in adapter uses a new task database, passes the prompt on standard input and requests a text-only reply with [tools denied](https://opencode.ai/v1/docs/permissions/). It imports model and provider settings from the worker's global JSON or JSONC files. OpenCode handles authentication locally. The hub receives the proposed result, not the provider settings, login or previous sessions. Selected text and project notes may go to the provider. Review, retries and work count separately against [model limits](#model-limits).
+The built-in adapter uses a new task database, passes the prompt on standard input and requests a text-only reply with [tools denied](https://opencode.ai/docs/permissions/) by default. The optional [public web search](#public-web-search) setting permits only websearch. It imports model and provider settings from the worker's global JSON or JSONC files. OpenCode handles authentication locally. The hub receives the proposed result, not the provider settings, login or previous sessions. Selected text and project notes may go to the provider. Review, retries and work count separately against [model limits](#model-limits).
 
 Tested with OpenCode CLI 1.18.12 and 1.19.6. Project instructions, MCP configuration and external plugins are excluded. A GUI launcher may lack shell-only variables. Use a working provider configuration that does not require those plugins. If `tools.json` already defines a custom `opencode` adapter, that command and its own permissions take precedence. Rename it locally to use the built-in adapter. Only run trusted executables and providers. These controls do not provide an OS sandbox.
 

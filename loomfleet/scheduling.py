@@ -1,6 +1,6 @@
 """Scheduler eligibility and human-readable queue reasons, with no network I/O."""
 
-from . import budget
+from . import budget, worker_policy
 
 ONLINE_FOR = 30
 
@@ -28,6 +28,13 @@ def assignment_engine(job, run, uid, node, state=None):
     allowed = None
     if "phone_engines" in run and job["engine"] != "builtin":
         allowed = run["phone_engines"].get(uid, ())
+    if "policy" in node:
+        allowed = [
+            e
+            for e in node.get("engines", ())
+            if (allowed is None or e in allowed)
+            and worker_policy.accepts(node, run, e, job.get("kind"))
+        ]
     return eligible_engine(job, node, state, allowed)
 
 
@@ -69,7 +76,7 @@ def reason(job, run, state, t, busy):
         allowed = (target,) if target in allowed else ()
     # One idle match settles the question. Avoid building a list of every
     # compatible worker for every queued step on each dashboard refresh.
-    found = online = enabled = occupied = over_budget = False
+    found = online = enabled = occupied = over_budget = restricted = False
     for uid in allowed:
         node = state["nodes"].get(uid)
         if not node or node.get("revoked"):
@@ -84,6 +91,10 @@ def reason(job, run, state, t, busy):
         if not matches(job, run, uid, node, state):
             if not over_budget and matches(job, run, uid, node):
                 over_budget = True
+            elif not restricted and "policy" in node:
+                raw = {**node, **worker_policy.capabilities(node)}
+                del raw["policy"]
+                restricted = matches(job, run, uid, raw)
             continue
         if uid in busy:
             occupied = True
@@ -102,6 +113,8 @@ def reason(job, run, state, t, busy):
         return "busy"
     if over_budget:
         return "daily_limit"
+    if restricted:
+        return "worker_policy"
     if job["kind"] == "recipe":
         return "missing_tool"
     return "missing_skill" if job.get("skill") else "missing_model"

@@ -160,6 +160,7 @@ struct Inventory: Decodable {
   var cache_mib: Int
   var model: String
   var opencode_model: String
+  var delegate_search: Bool
   var detected, allowed, active, custom: [String]
 }
 

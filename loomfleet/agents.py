@@ -81,6 +81,9 @@ def validate(config):
             and 1 <= len(name.strip()) <= 80,
             "Set a short worker name.",
         )
+    m.check(
+        type(config.get("delegate_search", False)) is bool, "Invalid search delegation"
+    )
     seconds = config.get("agent_seconds", 720)
     m.check(
         type(seconds) is int and 0 <= seconds <= 2**31 - 1, "Invalid Agent timeout."
@@ -138,6 +141,7 @@ def inventory(config):
     return dict(
         name=config.get("name", ""),
         cache_mib=config.get("cache_mib", 512),
+        delegate_search=config.get("delegate_search", False),
         agent_seconds=config.get("agent_seconds", 720),
         max_input_mib=config.get("max_input_mib", 8192),
         model=config.get("model", ""),
@@ -151,7 +155,7 @@ def inventory(config):
 
 def update(folder, changes):
     config = load(folder)
-    for key in ("cache_mib", "max_input_mib", "agent_seconds"):
+    for key in ("cache_mib", "max_input_mib", "agent_seconds", "delegate_search"):
         if changes.get(key) is not None:
             config[key] = changes[key]
     if changes.get("name") is not None:

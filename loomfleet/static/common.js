@@ -251,6 +251,7 @@ export function agentFields(config) {
         : key;
   return `<fieldset><legend>${t("Allow model access", "允许模型调用")}</legend>
     <div class="choices">${options.map((key) => `<label class="check"><input type="checkbox" name="allow" value="${h(key)}" ${config.allowed.includes(key) ? "checked" : ""}>${h(label(key))}</label>`).join("")}</div>
+    <label><input type="checkbox" id="delegate-search" ${config.delegate_search ? "checked" : ""}> ${t("Let the hub enable public web search", "允许总控按 Agent 开启公开网页搜索")}</label>
     <div class="model-picker">${field(t("Installed Ollama model", "本机已安装的 Ollama 模型"), "ollama", `<input id="ollama" maxlength="160" value="${h(config.model)}" placeholder="model:tag">`)}
     ${button(t("Find models", "查看本机模型"), "local-models", "search")}</div>
     ${openCode ? field(t("OpenCode model (optional)", "OpenCode 模型（可选）"), "opencode-model", `<input id="opencode-model" maxlength="241" value="${h(config.opencode_model || "")}" placeholder="provider/model" spellcheck="false" autocomplete="off">`, t("Leave blank for the local default. Each task uses a fresh session with this computer’s OpenCode account.", "留空使用本机默认模型。每次任务使用这台电脑的 OpenCode 账号开启新会话。")) : native ? `<small>${t("To use OpenCode, install the CLI on this computer and reopen settings.", "需要 OpenCode 时，请在这台电脑安装命令行版，再重新打开设置。")}</small>` : ""}

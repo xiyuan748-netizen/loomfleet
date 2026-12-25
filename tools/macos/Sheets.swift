@@ -247,6 +247,7 @@ struct SettingsView: View {
             CGFloat(choices.detected.count) * 30 + (choices.allowed.contains("ollama") ? 42 : 0)
               + (choices.allowed.contains("opencode") ? 102 : 0)))
       }
+      Toggle(t("Let the hub enable public web search", "允许总控按 Agent 开启公开网页搜索"), isOn: $choices.delegate_search)
       if !choices.detected.contains("opencode") {
         Text(t("To use OpenCode, install its CLI on this Mac and reopen settings.",
                "需要 OpenCode 时，请在本机安装命令行版，再重新打开设置。"))

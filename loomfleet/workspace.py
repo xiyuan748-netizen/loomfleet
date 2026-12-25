@@ -13,7 +13,7 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
-from . import filepolicy, limits
+from . import filepolicy, limits, worker_policy
 from . import mesh as m
 
 CHUNK = 256 * 1024
@@ -385,6 +385,12 @@ def access(a, node):
         "missing or expired grant",
     )
     tool = a["tool"]
+    m.check(
+        worker_policy.permits(
+            m.S["nodes"][node], "mcp:" + tool.removeprefix("remote_")
+        ),
+        "Tool disabled by hub policy",
+    )
     root = g["root"]
     paths = g["files"]
     scope = limits.effective_files(m.S, g.get("input_limits"))
@@ -425,6 +431,15 @@ def access(a, node):
     if tool == "remote_apply_patch":
         from . import autodelivery
 
+        if autodelivery.enabled():
+            owner = m.S["nodes"][node]
+            m.check(
+                worker_policy.permits(owner, "automatic")
+                and (
+                    not g.get("test") or worker_policy.permits(owner, "mcp:run_tests")
+                ),
+                "Automatic patch delivery disabled by hub policy",
+            )
         # Compare and swap a whole text file into a proposal, never write directly.
         edits = a["edits"]
         m.check(edits and set(edits) <= set(g["write"]), "write not granted")

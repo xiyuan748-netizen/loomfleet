@@ -1,6 +1,6 @@
 """Owner-selected AI review and delivery. Never accept policy from an assignment."""
 
-from . import delivery
+from . import delivery, worker_policy
 from . import mesh as m
 
 
@@ -28,6 +28,12 @@ def authorized(run):
         and g["root"] == run["root"] == m.S["project"]
         and g["node"] in m.S["nodes"]
         and not m.S["nodes"][g["node"]].get("revoked")
+        and worker_policy.permits(m.S["nodes"][g["node"]], "automatic")
+        and worker_policy.permits(m.S["nodes"][g["node"]], "mcp:apply_patch")
+        and (
+            not run.get("verify")
+            or worker_policy.permits(m.S["nodes"][g["node"]], "mcp:run_tests")
+        )
         and run["id"] in g["runs"]
         and set(run["files"]) <= set(g["files"])
         and set(run["expected_files"]) <= set(g["write"])

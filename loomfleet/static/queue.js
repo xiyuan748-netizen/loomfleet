@@ -19,6 +19,7 @@ const labels = {
   no_workers: t("No eligible workers", "没有可用设备"),
   offline: t("Selected workers offline", "所选设备离线"),
   worker_paused: t("Selected workers paused", "所选设备已暂停"),
+  worker_policy: t("Blocked by worker permissions", "设备权限受限"),
   missing_tool: t("Tool unavailable", "缺少工具"),
   missing_skill: t("Skill unavailable", "缺少技能"),
   missing_model: t("Agent unavailable", "缺少匹配的 Agent"),

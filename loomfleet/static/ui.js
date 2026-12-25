@@ -204,6 +204,10 @@ export function queueMessage(j, cap) {
       "Resume a selected worker to receive this job.",
       "所选设备已暂停，请在设备页恢复接单。",
     ),
+    worker_policy: t(
+      "Check worker permissions in Devices or choose another worker.",
+      "请在设备页检查设备权限，或选择其他设备。",
+    ),
     missing_tool: t(
       "No selected worker offers this tool.",
       "所选设备尚未配置此工具。",

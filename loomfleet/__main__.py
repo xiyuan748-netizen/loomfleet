@@ -115,6 +115,11 @@ def cli(argv=None):
     group.add_argument(
         "--disable-all", action="store_true", help="Disable model tasks on this worker"
     )
+    prefs.add_argument(
+        "--delegate-search",
+        action=argparse.BooleanOptionalAction,
+        help="Let the hub enable public web search on supported agents",
+    )
     prefs.add_argument("--name", help="Display name for this worker")
     prefs.add_argument(
         "--cache-mib",
@@ -391,6 +396,7 @@ def cli(argv=None):
             name=args.name,
             cache_mib=args.cache_mib,
             agent_seconds=args.agent_seconds,
+            delegate_search=args.delegate_search,
             max_input_mib=args.max_input_mib,
             model=args.model,
             opencode_model=args.opencode_model,

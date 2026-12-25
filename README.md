@@ -90,6 +90,8 @@ Under **Settings → Permissions & limits**, set 15 policies for grants, phone s
 
 ## Model access and costs
 
+From **Devices → Worker permissions**, choose what each paired worker can do or apply the same selection to the fleet. [Configure assignments, MCP operations and optional web search](docs/operations.md#worker-permissions).
+
 Models are off on fresh workers. Each computer's owner selects its adapters. A cloud provider may receive selected content and charge the account on that machine.
 
 On a fresh hub, compatible local Ollama workers can run without a daily limit. Other models share 60 steps per day by default. **Overview → Model steps today → Limits** lets you choose a different number, pause model dispatch or remove the limit altogether. Planning, work, review and retries count separately. File tools are exempt. [How counting works](docs/operations.md#model-limits)
