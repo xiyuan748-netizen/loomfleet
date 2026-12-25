@@ -312,6 +312,10 @@ def check():
                 page.locator("#match-result").select_option("id")
                 page.locator('button[form="task-form"]').click()
                 page.locator(".report-table").wait_for()
+                if locale == "en":
+                    page.get_by_text(
+                        "1 row differs from the header width.", exact=False
+                    ).wait_for()
                 assert page.locator(".report-table tbody td").all_text_contents() == [
                     "3",
                     "2",

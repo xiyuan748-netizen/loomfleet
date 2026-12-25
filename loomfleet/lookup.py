@@ -117,4 +117,6 @@ def run(source, out, query, sum_values=False):
     (out / "lookup.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
     )
-    return f"{matched} matches in {scanned} rows"
+    matches = "match" if matched == 1 else "matches"
+    rows = "row" if scanned == 1 else "rows"
+    return f"{matched} {matches} in {scanned} {rows}"

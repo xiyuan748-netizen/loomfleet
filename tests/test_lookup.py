@@ -7,6 +7,21 @@ import pytest
 from loomfleet import lookup
 
 
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        ("1,desk\n", "0 matches in 1 row"),
+        ("1,lamp\n", "1 match in 1 row"),
+        ("1,lamp\n2,desk\n", "1 match in 2 rows"),
+        ("1,lamp\n2,lamp\n", "2 matches in 2 rows"),
+    ],
+)
+def test_count_summary(tmp_path, data, expected):
+    f = tmp_path / "items.csv"
+    f.write_text("id,product\n" + data, encoding="utf-8")
+    assert lookup.run(f, tmp_path, ["product", "lamp", "id"], False) == expected
+
+
 @pytest.mark.parametrize("encoding", ["utf-8-sig", "gb18030", "utf-16"])
 def test_empty_cells_and_decimal_totals(tmp_path, encoding):
     f = tmp_path / "orders.csv"
