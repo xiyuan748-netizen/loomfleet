@@ -504,6 +504,10 @@ tbody th {
   min-height: 44px;
   margin-top: 1.25rem;
 }
+.video-link {
+  margin-top: 0.36rem;
+  font-size: 0.92rem;
+}
 .lab .next-pair {
   border-top: 1px solid var(--line);
   padding-top: 0.8rem;
@@ -539,11 +543,34 @@ tbody th {
 .term-head {
   color: #c1c9e0;
   font-size: 0.88rem;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.55rem;
 }
 .term-head > * {
   min-height: 44px;
   gap: 0.53rem;
   font-weight: 600;
+}
+#runtime {
+  font: inherit;
+  color: #fff;
+  color-scheme: dark;
+  padding: 0 0.55rem;
+  min-height: 44px;
+  border-radius: 8px;
+  border: 1px solid #6778a0;
+  background: #1c2647;
+  cursor: pointer;
+}
+#runtime:focus-visible,
+#copy:focus-visible {
+  outline: 2px solid #9df2da;
+  outline-offset: 2px;
+}
+.snippet h3 {
+  font-size: 0.98rem;
+  margin: 1rem 0 0.6rem;
 }
 #copy {
   color: #fff;
@@ -560,10 +587,14 @@ tbody th {
   overflow-wrap: anywhere;
   user-select: all;
 }
+.snippet p,
 #clip {
   font-size: 0.813rem;
   color: #bfc8e3;
   margin-top: 0.75rem;
+}
+#clip:empty {
+  margin: 0;
 }
 .section {
   padding-block: clamp(3.2rem, 6vw, 5.4rem);

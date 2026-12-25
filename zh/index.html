@@ -19,9 +19,9 @@
 <meta property="og:url" content="https://xiyuan748-netizen.github.io/loomfleet/zh/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="../mark.svg">
-<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="../style.css?v=828afa246437">
 <script defer src="../orders.js"></script>
-<script defer src="../app.js"></script>
+<script defer src="../app.js?v=691dd458e563"></script>
 </head>
 <body><a class="skip" href="#main">跳到正文</a>
 <header><nav class="wrap" aria-label="主导航">
@@ -37,6 +37,7 @@
 <div class="actions"><a class="button primary" href="#download"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>下载 Loomfleet</a>
 <a class="button plain" href="#lab">体验示例<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></div>
 <p class="platform">macOS <b>·</b> Windows <b>·</b> Linux <b>·</b> Android</p>
+<a class="next-pair video-link" href="pair/#watch"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16l13-8L6 4Z"/></svg>看任务如何派给指定设备 · 30 秒录屏</a>
 </div>
 <section id="lab" class="lab" aria-labelledby="title-demo">
 <div class="lab-top"><h2 id="title-demo">找出两处订单错误</h2><span>浏览器演示</span></div>
@@ -54,11 +55,12 @@
 <noscript>网页示例需要 JavaScript。仍可直接下载桌面版。</noscript>
 </section></section>
 <section id="cli" class="terminal wrap"><div>
-<h2>启动真实执行进程</h2>
-<p>已安装 uv 时，在一台电脑上运行下方命令。三个独立进程会定位 1002 的数量空值、1003 的缺列，再核对文件摘要。无需模型账号。</p>
-</div><div class="term-box"><div class="term-head"><span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 6 6 6-6 6m9 0h7"/></svg>终端</span><button type="button" id="copy"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h11v12H9zM5 16H3V3h11v2"/></svg><span>复制命令</span></button></div>
-<code id="command">uvx --from https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-py3-none-any.whl loomfleet demo --orders</code>
-<p id="clip" role="status">首次下载预览版和依赖，演示项目用完自动清理。</p></div></section>
+<h2>在本机启动三个执行端</h2>
+<p>用 uv 或已下载的桌面版试跑。三个本地进程会查出订单 1002 的数量空值、1003 的缺列，再核对文件摘要。通过后显示 PASS，临时项目会自动清理。无需模型账号。</p>
+</div><div class="term-box">
+<div class="term-head" id="command-tools" hidden><label><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 6 6 6-6 6m9 0h7"/></svg><span class="sr">选择运行方式</span><select id="runtime" aria-controls="snippets"><option>uv</option><option>macOS</option><option>Windows</option><option>Linux</option></select></label><button type="button" id="copy"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h11v12H9zM5 16H3V3h11v2"/></svg><span>复制命令</span></button></div>
+<div id="snippets"><div class="snippet"><h3>uv</h3><code>uvx --from https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-py3-none-any.whl loomfleet demo --orders</code><p>需要安装 uv。首次运行会下载 Loomfleet 和依赖。</p></div><div class="snippet"><h3>macOS</h3><code>./Loomfleet.app/Contents/MacOS/Loomfleet --cli demo --orders</code><p>在终端中进入已校验的 Loomfleet.app 所在文件夹后运行。</p></div><div class="snippet"><h3>Windows</h3><code>.\loomfleet.cmd demo --orders</code><p>校验并完整解压后，在有 Start.cmd 的文件夹里打开 PowerShell 运行。</p></div><div class="snippet"><h3>Linux</h3><code>./loomfleet demo --orders</code><p>校验并完整解压后，在有 Start.sh 的文件夹里打开终端运行。</p></div></div>
+<p id="clip" role="status"></p></div></section>
 <section id="how" class="section wrap"><h2>协作方式</h2><div class="steps"><article><span class="step"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H3zM12 17v4m-5 0h10M6 8h4m-4 4h9"/></svg></span><h3>只分享需要的文件</h3><p>在项目电脑上选好输入文件和执行设备。总控只发送选中的快照，完整项目副本另行选择。</p></article><article><span class="step"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H4zM2 20h20M9 8l2 2-2 2m5 0h2"/></svg></span><h3>按工具分配任务</h3><p>指定装有 OpenCode 的电脑接单，或用内置工具检查表格和翻译文件。每台执行设备独立管理模型权限。</p></article><article><span class="step"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></span><h3>复核后再写入</h3><p>查看文件差异，或让 Agent 复核、修正并自动合并。若已写入的内容没有后续变化，可直接撤销。</p></article></div>
 <a href="pair/" class="next-pair">双机试用指南与示例文件<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></section>
 <section id="download" class="section wrap downloads"><div>

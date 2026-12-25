@@ -19,9 +19,9 @@
 <meta property="og:url" content="https://xiyuan748-netizen.github.io/loomfleet/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="./mark.svg">
-<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./style.css?v=828afa246437">
 <script defer src="./orders.js"></script>
-<script defer src="./app.js"></script>
+<script defer src="./app.js?v=691dd458e563"></script>
 </head>
 <body><a class="skip" href="#main">Skip to content</a>
 <header><nav class="wrap" aria-label="Main">
@@ -37,6 +37,7 @@
 <div class="actions"><a class="button primary" href="#download"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Get Loomfleet</a>
 <a class="button plain" href="#lab">Try the sample<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></div>
 <p class="platform">macOS <b>·</b> Windows <b>·</b> Linux <b>·</b> Android</p>
+<a class="next-pair video-link" href="pair/#watch"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16l13-8L6 4Z"/></svg>Watch a worker take a task · 30s</a>
 </div>
 <section id="lab" class="lab" aria-labelledby="title-demo">
 <div class="lab-top"><h2 id="title-demo">Find two order errors</h2><span>Browser demo</span></div>
@@ -54,11 +55,12 @@
 <noscript>JavaScript powers this sample. The desktop download works without it.</noscript>
 </section></section>
 <section id="cli" class="terminal wrap"><div>
-<h2>Run the real workers</h2>
-<p>With uv installed, run this command on one computer. Three isolated processes find order 1002’s empty quantity, catch the short row for 1003 and check the file digest. No model account required.</p>
-</div><div class="term-box"><div class="term-head"><span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 6 6 6-6 6m9 0h7"/></svg>Terminal</span><button type="button" id="copy"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h11v12H9zM5 16H3V3h11v2"/></svg><span>Copy</span></button></div>
-<code id="command">uvx --from https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-py3-none-any.whl loomfleet demo --orders</code>
-<p id="clip" role="status">Downloads the preview and its dependencies. Uses a temporary project.</p></div></section>
+<h2>Run three workers locally</h2>
+<p>Use uv or choose your downloaded desktop version. Three local processes check orders 1002 and 1003 and verify the file digest. Look for PASS. The temporary project is removed afterward. No model account needed.</p>
+</div><div class="term-box">
+<div class="term-head" id="command-tools" hidden><label><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 6 6 6-6 6m9 0h7"/></svg><span class="sr">Run with</span><select id="runtime" aria-controls="snippets"><option>uv</option><option>macOS</option><option>Windows</option><option>Linux</option></select></label><button type="button" id="copy"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h11v12H9zM5 16H3V3h11v2"/></svg><span>Copy</span></button></div>
+<div id="snippets"><div class="snippet"><h3>uv</h3><code>uvx --from https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-py3-none-any.whl loomfleet demo --orders</code><p>Requires uv. The first run downloads Loomfleet and its dependencies.</p></div><div class="snippet"><h3>macOS</h3><code>./Loomfleet.app/Contents/MacOS/Loomfleet --cli demo --orders</code><p>In Terminal, run from the folder containing the verified Loomfleet.app.</p></div><div class="snippet"><h3>Windows</h3><code>.\loomfleet.cmd demo --orders</code><p>In PowerShell, run from the verified, extracted folder containing Start.cmd.</p></div><div class="snippet"><h3>Linux</h3><code>./loomfleet demo --orders</code><p>Run from the verified, extracted folder containing Start.sh.</p></div></div>
+<p id="clip" role="status"></p></div></section>
 <section id="how" class="section wrap"><h2>How it works</h2><div class="steps"><article><span class="step"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H3zM12 17v4m-5 0h10M6 8h4m-4 4h9"/></svg></span><h3>Choose what leaves</h3><p>Pick the inputs on the project computer. The hub sends a snapshot to the workers you allow. A full project copy is optional.</p></article><article><span class="step"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H4zM2 20h20M9 8l2 2-2 2m5 0h2"/></svg></span><h3>Route work by tool</h3><p>Send a job to the computer with OpenCode, or use built-in tools to check tables and translations. Model access stays under each worker’s control.</p></article><article><span class="step"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></span><h3>Check the result</h3><p>Inspect a diff or opt in to Agent review and automatic delivery. A changed input can trigger a repair. Revert an applied change while its contents still match.</p></article></div>
 <a href="pair/" class="next-pair">Get the two-computer guide and sample files<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></section>
 <section id="download" class="section wrap downloads"><div>
