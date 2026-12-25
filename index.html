@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Keep the project on one computer. Send selected files to another machine running OpenCode, Codex, Claude Code or Ollama. Review results back at your desk.">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'self'">
+<title>Loomfleet · One project across your computers</title>
+<link rel="canonical" href="https://xiyuan748-netizen.github.io/loomfleet/">
+<link rel="alternate" hreflang="en" href="https://xiyuan748-netizen.github.io/loomfleet/">
+<link rel="alternate" hreflang="zh-CN" href="https://xiyuan748-netizen.github.io/loomfleet/zh/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Loomfleet · One project across your computers">
+<meta property="og:description" content="Keep the project on one computer. Send selected files to another machine running OpenCode, Codex, Claude Code or Ollama. Review results back at your desk.">
+<meta property="og:image" content="https://xiyuan748-netizen.github.io/loomfleet/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:url" content="https://xiyuan748-netizen.github.io/loomfleet/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="./mark.svg">
+<link rel="stylesheet" href="./style.css">
+<script defer src="./orders.js"></script>
+<script defer src="./app.js"></script>
+</head>
+<body><a class="skip" href="#main">Skip to content</a>
+<header><nav class="wrap" aria-label="Main">
+<a class="brand" href="./"><img src="./mark.svg" width="36" height="36" alt="">Loomfleet</a>
+<div class="links"><a class="wide" href="#how">How it works</a><a class="wide" href="https://github.com/xiyuan748-netizen/loomfleet/blob/main/docs/operations.md">Guide</a>
+<a lang="zh-CN" hreflang="zh-CN" href="./zh/">中文</a>
+<a class="repo" href="https://github.com/xiyuan748-netizen/loomfleet">GitHub <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a></div></nav></header>
+<main id="main">
+<section class="hero wrap">
+<div class="copy"><div class="kicker"><span></span>Open source <b>·</b> MIT <b>·</b> v0.5.8</div>
+<h1>One project.<br><em>Many machines.</em></h1>
+<p class="dek">Keep the project on one computer. Send selected files to another machine running OpenCode, Codex, Claude Code or Ollama. Review results back at your desk.</p>
+<div class="actions"><a class="button primary" href="#download"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Get Loomfleet</a>
+<a class="button plain" href="#lab">Try the sample<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></div>
+<p class="platform">macOS <b>·</b> Windows <b>·</b> Linux <b>·</b> Android</p>
+</div>
+<section id="lab" class="lab" aria-labelledby="title-demo">
+<div class="lab-top"><h2 id="title-demo">Find two order errors</h2><span>Browser demo</span></div>
+<p class="caption">Three local web workers check four sample rows. No files are uploaded.</p>
+<div class="graph"><div class="source"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h4"/></svg>orders.csv</div>
+<svg viewBox="0 0 300 28" preserveAspectRatio="none" aria-hidden="true"><path d="M150 0V29M50 29V21Q50 14 58 14H242Q250 14 250 21V29"/></svg>
+<ol class="jobs"><li id="w0"><span class="jobicon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 15l5 5M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z"/></svg></span><div><strong>Lookup</strong><small>Missing units</small></div></li><li id="w1"><span class="jobicon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM3 10h18M9 10v10m6-10v10"/></svg></span><div><strong>Audit</strong><small>Uneven rows</small></div></li><li id="w2"><span class="jobicon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3 6 21M18 3l-4 18M4 9h17M3 15h17"/></svg></span><div><strong>Verify</strong><small>Source digest</small></div></li></ol></div>
+<table><caption class="sr">Sample orders</caption><thead><tr>
+<th scope="col">order_id</th><th scope="col">product</th><th scope="col">units</th><th scope="col">region</th></tr></thead><tbody id="rows"></tbody></table>
+<p id="answer" aria-live="polite" role="status">Run the checks to see the source lines.</p>
+<div class="run"><button id="run" class="button" type="button" disabled><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16l13-8L6 4Z"/></svg><span>Run checks</span></button>
+<button class="reset" id="reset" type="button" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg>Reset</button>
+<a href="#cli" id="local"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 6 6 6-6 6m9 0h7"/></svg>Try on desktop</a></div>
+<noscript>JavaScript powers this sample. The desktop download works without it.</noscript>
+</section></section>
+<section id="cli" class="terminal wrap"><div>
+<h2>Run the real workers</h2>
+<p>With uv installed, run this command on one computer. Three isolated processes find order 1002’s empty quantity, catch the short row for 1003 and check the file digest. No model account required.</p>
+</div><div class="term-box"><div class="term-head"><span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 6 6 6-6 6m9 0h7"/></svg>Terminal</span><button type="button" id="copy"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h11v12H9zM5 16H3V3h11v2"/></svg><span>Copy</span></button></div>
+<code id="command">uvx --from https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-py3-none-any.whl loomfleet demo --orders</code>
+<p id="clip" role="status">Downloads the preview and its dependencies. Uses a temporary project.</p></div></section>
+<section id="how" class="section wrap"><h2>How it works</h2><div class="steps"><article><span class="step"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H3zM12 17v4m-5 0h10M6 8h4m-4 4h9"/></svg></span><h3>Choose what leaves</h3><p>Pick the inputs on the project computer. The hub sends a snapshot to the workers you allow. A full project copy is optional.</p></article><article><span class="step"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H4zM2 20h20M9 8l2 2-2 2m5 0h2"/></svg></span><h3>Route work by tool</h3><p>Send a job to the computer with OpenCode, or use built-in tools to check tables and translations. Model access stays under each worker’s control.</p></article><article><span class="step"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></span><h3>Check the result</h3><p>Inspect a diff or opt in to Agent review and automatic delivery. A changed input can trigger a repair. Revert an applied change while its contents still match.</p></article></div></section>
+<section id="download" class="section wrap downloads"><div>
+<div class="overline">LOOMFLEET / 0.5.8</div><h2>Start with one computer</h2>
+<p>Run the built-in demo first. To add a computer on your LAN, create a private invitation on the hub and open it on the worker.</p>
+<p class="small">Early preview for trusted computers. The Mac app is ad hoc signed and not notarized. Windows builds are unsigned. Android is a companion to the desktop hub.</p>
+<div class="textlinks"><a href="https://github.com/xiyuan748-netizen/loomfleet/releases/tag/v0.5.8">Release notes</a><a href="https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/SHA256SUMS">SHA-256</a><a href="https://github.com/xiyuan748-netizen/loomfleet/blob/main/docs/operations.md">Guide</a></div></div>
+<ul class="packages"><li><div><h3>macOS 13+</h3><p>Open Loomfleet.app after extracting</p></div><div class="options"><a href="https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-macos-universal.zip" aria-label="macOS 13+ Universal">Universal<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></a></div></li><li><div><h3>Windows</h3><p>Extract the folder and open Start.cmd</p></div><div class="options"><a href="https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-windows-x64.zip" aria-label="Windows x64">x64<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></a><a href="https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-windows-arm64.zip" aria-label="Windows Arm64">Arm64<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></a></div></li><li><div><h3>Linux · glibc</h3><p>Extract and run ./Start.sh</p></div><div class="options"><a href="https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-linux-x64.tar.gz" aria-label="Linux · glibc x64">x64<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></a><a href="https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-linux-arm64.tar.gz" aria-label="Linux · glibc Arm64">Arm64<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></a></div></li><li><div><h3>Linux · musl</h3><p>For Alpine and other musl systems</p></div><div class="options"><a href="https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-linux-x64-musl.tar.gz" aria-label="Linux · musl x64">x64<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></a><a href="https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-linux-arm64-musl.tar.gz" aria-label="Linux · musl Arm64">Arm64<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></a></div></li><li><div><h3>Android 8+</h3><p>Pair with a running desktop hub</p></div><div class="options"><a href="https://github.com/xiyuan748-netizen/loomfleet/releases/download/v0.5.8/loomfleet-0.5.8-android.apk" aria-label="Android 8+ APK">APK<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></a></div></li></ul></section>
+<section class="invite wrap"><div><h2>Did your first run work?</h2>
+<p>Tell us your OS and the last step you reached. Keep private files and pairing codes out of the public thread.</p></div>
+<a class="button primary" href="https://github.com/xiyuan748-netizen/loomfleet/discussions/1">Give feedback<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a></section></main>
+<footer class="wrap"><span>Loomfleet · MIT</span><div><a href="https://github.com/xiyuan748-netizen/loomfleet">Source</a><a href="https://github.com/xiyuan748-netizen/loomfleet/blob/main/SECURITY.md">Security</a><a href="https://github.com/xiyuan748-netizen/loomfleet/discussions/1">Give feedback</a></div></footer>
+</body></html>

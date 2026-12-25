@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://xiyuan748-netizen.github.io/loomfleet/sitemap.xml
