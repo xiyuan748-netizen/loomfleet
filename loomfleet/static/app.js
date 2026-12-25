@@ -32,13 +32,13 @@ import {
   zh,
   confirmDialog,
 } from "./common.js";
+import { preferences, create, budgetCard } from "./forms.js";
 import {
   devices,
   refreshDevices,
-  preferences,
-  create,
-  budgetCard,
-} from "./forms.js";
+  refreshWorker,
+  pauseLabel,
+} from "./workers.js";
 import { detail, refreshDetail } from "./reports.js";
 import { queueLine, queueNotice, queueTime, taskError } from "./queue.js";
 import "./pair-phone.js";
@@ -105,7 +105,7 @@ function workerRow([id, n]) {
  <span class="pc ${n.online && !n.paused ? "online" : ""}">${icon("devices", 19)}<i></i></span>
  <span class="row-copy"><b>${h(nodeName(id))}</b><small>${h([n.os === "Darwin" ? "macOS" : n.os, agents.length ? agents.join(", ") : n.online ? t("Local tools", "本地工具") : t("Offline", "离线")].filter(Boolean).join(" · "))}</small></span>
  ${maybe(id === ctx.board.local, `<span class="tag">${t("Hub", "总控")}</span>`)}
- ${maybe(n.paused, `<span class="tag">${t("Paused", "已暂停")}</span>`)}${icon("right", 15)}</button>`;
+ ${maybe(n.paused, `<span class="tag">${pauseLabel(n)}</span>`)}${icon("right", 15)}</button>`;
 }
 const cardHeader = (title, tools = "") =>
   `<div class="card-head"><h2>${h(title)}</h2>${tools}</div>`;
@@ -288,9 +288,11 @@ async function refresh(force = false) {
         main.innerHTML = devices(title);
         $("#worker-query").oninput = () => refreshDevices(replace);
         $("#worker-status").onchange = () => refreshDevices(replace);
+        $("#worker-check").onchange = () => refreshDevices(replace);
       }
       refreshDevices(replace);
     }
+    refreshWorker(replace);
     if (ctx.page === "settings" && (force || initial || !$("#settings-form"))) {
       main._last = "";
       const view = await preferences(title);

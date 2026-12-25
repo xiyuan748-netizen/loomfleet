@@ -5,6 +5,7 @@ import contextlib
 import http.client
 import json
 import os
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -13,6 +14,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+from loomfleet import node
 from loomfleet.demo import ports
 
 
@@ -158,6 +160,50 @@ def check_queue(page, control, locale):
     control("pause")
 
 
+def check_worker_update(page, control, locale):
+    """Use one synthetic TLS worker. No updater, provider or external network."""
+    invitation = control("pair")
+    assert invitation["hosts"] == ["127.0.0.1"]
+    uid = secrets.token_hex(8)
+    worker = dict(invitation, id=uid, secret=secrets.token_urlsafe(32))
+    legacy = dict(os="Darwin", name="Lab Mac", engines=["builtin"])
+    node.rpc(worker, dict(op="join", key=worker["secret"], info=legacy))
+    del worker["ticket"]
+    page.locator('#side [data-key="devices"]').click()
+    page.locator("#worker-query").fill(uid)
+    check = page.locator("#worker-check")
+    check.select_option("missing")
+    card = page.locator(".worker-card")
+    card.wait_for()
+    assert "Lab Mac" in card.inner_text()
+    check.select_option("display")
+    manage = card.locator("[data-do=worker]")
+    manage.click()
+    change = page.locator("#sheet [data-do=disable]")
+    assert change.get_attribute("data-pause") == "true"
+    change.click()
+    page.locator("#worker-info").wait_for(state="hidden")
+    page.locator("#worker-status").select_option("paused")
+    manage.click()
+    assert change.get_attribute("data-pause") == "false"
+    page.locator(".worker-guide summary").click()
+    version = control("board")["version"]
+    current = dict(legacy, version=version, awake="on")
+    assert not node.rpc(worker, dict(op="poll", info=current))
+    # The open dialog must follow the same identity even after its card
+    # stops matching the display filter.
+    expected = "屏幕常亮" if locale == "zh" else "Display kept on"
+    page.locator("#worker-info").get_by_text(expected, exact=True).wait_for()
+    assert page.locator(".worker-guide[open]").is_visible()
+    assert card.count() == 0 and check.input_value() == "display"
+    change.click()
+    page.locator("#worker-info").wait_for(state="hidden")
+    assert not control("board")["nodes"][uid]["paused"]
+    page.locator("[data-do=reset-workers]").click()
+    assert not check.input_value() and not page.locator("#worker-query").input_value()
+    control("revoke", id=uid)
+
+
 def check():
     parser = argparse.ArgumentParser()
     parser.add_argument("--binary", type=Path, help="Optional packaged CLI executable")
@@ -270,6 +316,8 @@ def check():
                 page.keyboard.press("Escape")
                 assert page.locator("#worker-query").input_value() == "Studio"
                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                if not args.binary:
+                    check_worker_update(page, control, locale)
                 page.locator('#side [data-key="settings"]').click()
                 page.locator("#settings-form").wait_for()
                 if not args.binary:

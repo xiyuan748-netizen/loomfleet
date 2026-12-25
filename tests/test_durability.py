@@ -134,6 +134,64 @@ def test_queue_conditions_and_expiry(hub, monkeypatch):
         m.start(dict(goal="oops", workers=["unknown"]))
 
 
+def test_worker_pause_keeps_the_lease_and_waits_for_the_same_machine(hub):
+    m = hub
+    uid, key = join(m, engines=["builtin"])
+    other, _ = join(m, engines=["builtin"])
+    create = dict(goal="Check worker", mode="probe", target=uid)
+    first = m.start(create)
+    second = m.start(create)
+    current = m.claim(uid, m.S["nodes"][uid])
+
+    def board():
+        return m.admin({"op": "board"})["nodes"][uid]
+
+    # Two consoles observed an accepting worker before either operator paused.
+    for _ in range(2):
+        m.admin(dict(op="disable", id=uid, paused=True))
+        node = board()
+        assert node["paused"] and node["busy"] and node["online"]
+        assert m.describe(second)["jobs"][0]["reason"] == "worker_paused"
+    m.worker(
+        dict(
+            op="result",
+            id=uid,
+            job=current["id"],
+            lease=current["lease"],
+            out=json.dumps(dict(digest=m.sha(current["prompt"].encode()))),
+        ),
+        key,
+    )
+    assert m.describe(first)["status"] == "done"
+    assert board()["paused"] and not board()["busy"]
+    restart(m)
+    for worker in (uid, other):
+        assert not m.claim(worker, m.S["nodes"][worker])
+    for _ in range(2):
+        m.admin(dict(op="disable", id=uid, paused=False))
+        assert not board()["paused"]
+    assert m.claim(uid, m.S["nodes"][uid])["id"] == m.describe(second)["jobs"][0]["id"]
+    assert board()["busy"] and not board()["paused"]
+
+
+def test_worker_pause_validates_explicit_requests_and_accepts_legacy_toggles(hub):
+    m = hub
+    uid, _ = join(m)
+    command = dict(op="disable", id=uid)
+    node = m.S["nodes"][uid]
+    for value in (None, "false", "true", 1, 0, [], {}):
+        with pytest.raises(ValueError, match="boolean"):
+            m.admin(dict(command, paused=value))
+        assert not node["paused"]
+    m.admin(command)
+    assert node["paused"]
+    m.admin(command)
+    assert not node["paused"]
+    m.admin(dict(op="revoke", id=uid))
+    with pytest.raises(ValueError, match="revoked"):
+        m.admin(dict(command, paused=False))
+
+
 def test_old_result_cannot_complete_reassigned_job(hub, monkeypatch):
     m = hub
     a, secret = join(m)

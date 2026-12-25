@@ -5,13 +5,11 @@ import {
   api,
   agentFields,
   bindForm,
-  boxIcon,
   button,
   bytes,
   confirmDialog,
   ctx,
   dialog,
-  displayPolicy,
   field,
   fmt,
   goals,
@@ -32,7 +30,6 @@ import {
   timestamp,
 } from "./common.js";
 import { detail } from "./reports.js";
-import "./invitations.js";
 import "./limits.js";
 
 const cancel = () => button(t("Cancel", "取消"), "close");
@@ -425,182 +422,6 @@ export async function create(key = "") {
   });
 }
 
-const workerStates = {
-  available: t("Available", "空闲"),
-  busy: t("Busy", "忙碌"),
-  offline: t("Offline", "离线"),
-  paused: t("Paused", "已暂停"),
-};
-function workerState(n) {
-  if (n.paused) return "paused";
-  if (!n.online) return "offline";
-  return n.busy ? "busy" : "available";
-}
-const osName = (n) => (n.os === "Darwin" ? "macOS" : n.os);
-function workerCard([id, n]) {
-  const engines = (n.engines || []).filter((k) => k !== "builtin");
-  const status = workerStates[workerState(n)];
-  return `<section class="card worker-card"><div class="between"><span class="live ${n.online && !n.paused ? "" : "off"}"><i></i>${status}</span>${maybe(id === ctx.board.local, tag(t("Hub", "总控")))}${maybe(n.invitation, `<code class="worker-code" title="${t("Invitation reference", "邀请编号")}">${h(n.invitation)}</code>`)}</div>
- <div class="line">${boxIcon("devices", n.online ? "indigo" : "muted")}<div class="row-copy"><h2 title="${h(nodeName(id))}">${h(n.name)}</h2><small>${h([osName(n), n.arch, n.cpu ? n.cpu + t(" cores", " 核") : ""].filter(Boolean).join(" · ") || "—")}</small></div></div>
- <div class="tags">${engines.map(tag).join("") || tag(t("Local tools only", "仅本地工具"))}${tag((n.recipes?.length || 0) + t(" tools", " 个工具"))}${maybe(displayPolicy(n), tag(displayPolicy(n)))}</div>
- <div class="between"><small>${h(timestamp(n.last, true))}</small>${button(t("Manage", "管理"), "worker", "settings", "small", id, `aria-label="${h(t("Manage ", "管理 ") + nodeName(id))}"`)}</div>
- </section>`;
-}
-export function devices(title) {
-  const prompt = t(
-    "Name, tool or invitation reference",
-    "名称、工具或邀请编号",
-  );
-  return `${title(t("Workers", "设备"), t("Each trusted computer pulls its own assignments.", "每台已配对的电脑会主动领取适合自己的任务。"), button(t("Invite worker", "邀请设备"), "invite", "plus", "primary"))}
-  <section class="card">
-  <div class="padded between wrap">
-    <div><h2 id="online-count"></h2><p id="pairing-summary"></p></div>
-    <div class="actions wrap">${button(t("Check connections", "检查连接"), "create", "pulse", "", "probe")}${button(t("Manage invitations", "管理邀请"), "pending-invites", "layers")}</div>
-  </div>
-  <div class="filters worker-filters">
-    <label class="search">${icon("search")}<input id="worker-query" type="search" aria-label="${prompt}" placeholder="${prompt}" maxlength="120" autocomplete="off" spellcheck="false"></label>
-    <select id="worker-status" aria-label="${t("Worker status", "设备状态")}">${option("", t("All statuses", "全部状态"))}${Object.entries(
-      workerStates,
-    )
-      .map(([key, label]) => option(key, label))
-      .join("")}</select>
-    <small id="worker-matches" role="status"></small>
-  </div>
-  </section>
-  <div id="worker-results"></div>
-  <section class="card padded between wrap"><div><h2>${t("Remote workspaces", "远程工作空间")}</h2><p>${t("Grant an MCP client access to specific files for a limited time.", "让 MCP 客户端在限定时间内读写指定文件，修改需经你确认。")}</p></div>
-  <div class="actions wrap">${button(t("View access", "查看授权"), "grants", "lock")}${button(t("New grant", "新建授权"), "grant", "plus")}</div></section>`;
-}
-export function refreshDevices(replace) {
-  const b = ctx.board,
-    nodes = activeNodes().sort(
-      ([a, x], [c, y]) =>
-        Number(c === b.local) - Number(a === b.local) ||
-        (x.invitation || "").localeCompare(y.invitation || ""),
-    );
-  const online = nodes.filter(([, n]) => n.online).length;
-  const query = $("#worker-query"),
-    status = $("#worker-status");
-  const q = query.value.trim().normalize("NFC").toLowerCase();
-  const rows = nodes.filter(([id, n]) => {
-    if (status.value && workerState(n) !== status.value) return false;
-    if (!q) return true;
-    const tools = n.recipes || [];
-    return [
-      id,
-      n.name,
-      osName(n),
-      n.arch,
-      n.version,
-      n.invitation ? `loomfleet-${n.invitation}.invite.json` : "",
-      ...(n.engines || []),
-      ...(n.skills || []),
-      ...tools,
-      ...tools.map(recipe),
-    ].some((value) => value?.normalize("NFC").toLowerCase().includes(q));
-  });
-  $("#online-count").textContent =
-    `${fmt(online)} / ${fmt(nodes.length)}` + t(" online", " 台在线");
-  $("#pairing-summary").textContent =
-    fmt(b.invitation_count) +
-    t(" unused invitations", " 份未用邀请") +
-    ` · TLS ${b.port} · ` +
-    (b.endpoint || t("Automatic address", "自动选择地址"));
-  $("#main [data-do=pending-invites]").disabled = !b.invitation_count;
-  const count = fmt(rows.length) + t(" shown", " 台匹配");
-  if ($("#worker-matches").textContent !== count)
-    $("#worker-matches").textContent = count;
-  const results = $("#worker-results");
-  replace(
-    results,
-    rows.length
-      ? `<div class="worker-grid">${rows.map(workerCard).join("")}</div>`
-      : `<div class="card empty"><h2>${t("No matching workers", "没有匹配的设备")}</h2>${button(t("Clear filters", "清除筛选"), "reset-workers", "x", "small")}</div>`,
-  );
-}
-on("reset-workers", () => {
-  $("#worker-status").value = "";
-  const query = $("#worker-query");
-  query.value = "";
-  query.dispatchEvent(new Event("input"));
-  query.focus();
-});
-
-on("worker", (id) => {
-  const n = ctx.board.nodes[id];
-  const local = id === ctx.board.local;
-  const pairs = [
-    [t("Worker ID", "设备编号"), id],
-    ...(n.invitation
-      ? [[t("Invitation reference", "邀请编号"), n.invitation]]
-      : []),
-    [
-      t("System", "操作系统"),
-      [n.os === "Darwin" ? "macOS" : n.os, n.arch].filter(Boolean).join(" · "),
-    ],
-    [t("Version", "版本"), n.version],
-    ...(n.os === "Darwin" && n.online
-      ? [
-          [
-            t("Mac display", "Mac 屏幕"),
-            displayPolicy(n) || t("Not reported", "未上报"),
-          ],
-        ]
-      : []),
-    [t("Last contact", "最近连接"), timestamp(n.last)],
-    [
-      t("Agents", "Agent"),
-      (n.engines || []).filter((k) => k !== "builtin").join(", "),
-    ],
-    [t("Skills", "技能"), (n.skills || []).join(", ")],
-  ];
-  const body = `<dl class="properties">${pairs.map(([k, v]) => `<div><dt>${k}</dt><dd>${h(v || "—")}</dd></div>`).join("")}</dl>
- <h3>${t("Available tools", "可用工具")}</h3><div class="tags">${(n.recipes || []).map((r) => tag(recipe(r))).join("")}</div>
- ${!local ? hint(t("This worker controls its own model permissions.", "模型使用权限由执行设备的机主决定。")) : ""}`;
-  dialog(
-    nodeName(id),
-    body,
-    (local
-      ? button(
-          t("Agent settings", "Agent 设置"),
-          "nav",
-          "settings",
-          "",
-          "settings",
-        )
-      : button(t("Revoke", "撤销设备"), "revoke", "x", "text-danger", id)) +
-      button(
-        n.paused ? t("Resume", "恢复接单") : t("Pause", "暂停接单"),
-        "disable",
-        n.paused ? "run" : "pause",
-        "",
-        id,
-      ) +
-      button(t("Grant access", "工作区授权"), "grant", "lock", "primary", id),
-  );
-});
-on("revoke", async (id) => {
-  if (
-    !(await confirmDialog(
-      t("Revoke this worker?", "撤销设备授权？"),
-      t(
-        "This identity will stop receiving tasks. Rejoining requires a fresh invitation and a new identity.",
-        "设备将停止接单，相关授权同时失效。重新加入需要新邀请和新身份。",
-      ),
-      t("Revoke access", "撤销授权"),
-      true,
-    ))
-  )
-    return;
-  await api("revoke", { id });
-  $("#sheet").close();
-  await ctx.refresh();
-});
-on("disable", async (id) => {
-  await api("disable", { id });
-  $("#sheet").close();
-  await ctx.refresh();
-});
 on("grants", async () => {
   const grants = await api("grants");
   const rows = grants

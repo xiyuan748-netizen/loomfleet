@@ -55,6 +55,16 @@ The default enrollment window is 24 hours. Each invitation allows one first pair
 
 For an optional per-user worker at login, pair once with `loomfleet join studio.invite.json --once`, then run `loomfleet autostart` from a persistent installation. Run `loomfleet stop-service` to remove the login entry. Windows starts on the next sign-in, Linux requires user systemd, and macOS uses launchd. Stop the foreground worker first. Do not also start a GUI worker with the same identity. Remove the entry before changing the install path or migrating a profile.
 
+## Update one worker at a time
+
+Leave the hub running. A pairing lets the computer request assignments. It gives the hub no permission to install software or change a Mac's power settings.
+
+1. Start with an idle computer. In **Workers → Manage**, record the worker ID and pause new assignments. Let the last result reach the hub and check the worker for pending results. Queue deadlines still apply. Keep the pairing. A new identity cannot collect work restricted to the original ID.
+2. Stop the old program on that computer, back up the profile and open the new build under the same account. For a [portable 0.2 Mac worker](#upgrade-from-02), choose **Import the worker** and review local tools and model permissions again. Use the same profile for 0.3 and later.
+3. Check the returning ID, version and allowed adapters. On a Mac, check **Keep Display On While Hosting or Working** in the app menu. The hub can show the worker's request to macOS. It cannot measure the physical screen. Resume only the workers you paused for this update. Test a connection before moving on.
+
+On `main` the status and version filters work together. **Version not reported** means the worker supplied no version. A **different** version may be newer or older than the hub. Offline rows show the last version received. **Check Mac display** shows online Macs with missing, disabled or unsuccessful display requests. A paused worker can still have an assignment in flight and will appear under both **Paused** and **Busy** until the result arrives or the lease ends. The original 0.5.2 download shows individual details under **Manage**.
+
 ## Upgrade from 0.3.0
 
 Finish queued work, back up the project and profile, then quit the old program. If a login entry launches the old worker, remove it before changing installation paths. Reopen 0.5.2 with the same profile, project, address and ports. There is no import step for this update. Never start both copies with the same identity. Verify the device list, history and model policy. Older outstanding invitations remain usable until first use, expiry or cancellation. They have no searchable reference.

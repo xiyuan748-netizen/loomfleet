@@ -978,9 +978,40 @@ progress::-moz-progress-bar {
 }
 .worker-card .row-copy h2 {
   font-size: 15px;
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.worker-card .row-copy small {
+  white-space: normal;
+}
+.worker-card .tags {
+  align-content: start;
+}
+.worker-card .needs-check {
+  color: var(--orange);
+  background: var(--orange-bg);
+}
+.worker-guide ol {
+  padding-left: 21px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.worker-guide li + li {
+  margin-top: 8px;
+}
+.worker-guide li::marker {
+  color: var(--brand-text);
+  font-weight: 600;
+}
+.dialog-body:has(#worker-info):focus-visible {
+  outline: 2px solid var(--brand-text);
+  outline-offset: -3px;
 }
 .worker-card {
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr auto;
   padding: 19px;
   display: grid;
   gap: 15px;
@@ -1888,7 +1919,7 @@ details[open] {
     flex-basis: 100%;
   }
   .worker-filters select {
-    max-width: 72%;
+    max-width: 100%;
   }
   .welcome {
     gap: 18px;

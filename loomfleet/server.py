@@ -140,6 +140,7 @@ ASSETS = {
     "scan.js": "text/javascript",
     "jsqr.js": "text/javascript",
     "forms.js": "text/javascript",
+    "workers.js": "text/javascript",
     "invitations.js": "text/javascript",
     "reports.js": "text/javascript",
 }

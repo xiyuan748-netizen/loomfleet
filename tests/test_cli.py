@@ -242,6 +242,7 @@ def test_control_boundaries(fleet):
         "common.js",
         "reports.js",
         "forms.js",
+        "workers.js",
         "invitations.js",
         "mark.svg",
     ):

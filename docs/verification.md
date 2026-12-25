@@ -4,9 +4,11 @@ These are observations from a single Apple silicon host, its virtual machines an
 
 ## Source checks after 0.5.2
 
-The [operator queue](operations.md#queue-status) and the additional test commands live on `main`. The published 0.5.2 downloads have their original interface.
+The [worker checks](operations.md#update-one-worker-at-a-time), [operator queue](operations.md#queue-status) and additional test commands live on `main`. The published 0.5.2 downloads have their original interface.
 
-- All 167 tests passed with the five Python configurations listed below. The queue checks distinguish idle capacity, occupied workers, scoped offline targets, blocked models, paused tasks and independent step deadlines. The operator’s queue is unavailable through the phone API.
+- All 169 tests passed with the five Python configurations listed below. The queue checks distinguish idle capacity, occupied workers, scoped offline targets, blocked models, paused tasks and independent step deadlines. The operator’s queue is unavailable through the phone API.
+- Chromium and WebKit exercised worker filters and details in English and Chinese. All 64 views passed the selected automated accessibility and horizontal overflow checks. In a two-window test, pausing a busy worker left its result valid. The second window kept its original pause control disabled until the operator reopened the worker. The next targeted task waited for an explicit resume.
+- Two local copies of the original 0.2.0 Mac executable took turns upgrading against the source hub. Each worker imported its profile into the 0.5.2 Mac preview and reconnected under its original ID. The open details updated while the other worker continued accepting work. The browser check in `tools/check_console.py` reproduces the identity and display transition with a simulated TLS worker.
 - Chromium and WebKit exercised queue search, pagination, details and refresh on synthetic data. The test used English and Chinese, light and dark themes, and widths of 320, 390, 990 and 1360 pixels. All 24 views passed the selected automated accessibility checks and horizontal overflow checks.
 - Both browsers exercised all 15 permission fields, invalid numbers, zero values, cancellation, confirmation, keyboard scrolling, reset and conflicting updates. The 48 additional views of the permission form and review dialog passed the selected automated accessibility and overflow checks. Tests used temporary profiles and did not grant access to a real project.
 - A local comparison covered 140,000 generated combinations of permissions, capabilities, activity and worker selection. The only reason that changed was `busy` becoming `parallel_limit` when an eligible worker was idle and the concurrency setting blocked dispatch.

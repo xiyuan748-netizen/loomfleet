@@ -1097,7 +1097,12 @@ def admin(a):
                 if j["node"] == a["id"] and j["status"] == "busy":
                     retry(j, "设备已撤销")
         else:
-            n["paused"] = not n.get("paused")
+            # Older local clients sent only the worker ID. Newer ones specify
+            # the intended state so two open consoles cannot undo a pause.
+            paused = a.get("paused", not n.get("paused"))
+            check(type(paused) is bool, "Expected a boolean worker pause state.")
+            check(not n.get("revoked"), "Worker access has been revoked.")
+            n["paused"] = paused
     elif op in ("merge", "undo", "cancel", "diff", "again", "show"):
         r = S["runs"][a["id"]]
         if op == "undo":
