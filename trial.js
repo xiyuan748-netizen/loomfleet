@@ -37,3 +37,22 @@ stage.addEventListener("change", update);
 window.addEventListener("pageshow", update);
 update();
 composer.hidden = false;
+
+const video = document.querySelector("#watch video");
+if (video) {
+  const chapters = document.querySelector("#chapters");
+  chapters.hidden = false;
+  chapters.addEventListener("click", async (event) => {
+    const chapter = event.target.closest("button[data-time]");
+    if (!chapter) return;
+    if (video.getBoundingClientRect().bottom > window.innerHeight)
+      video.scrollIntoView({ block: "center" });
+    try {
+      video.currentTime = Number(chapter.dataset.time);
+      await video.play();
+    } catch {
+      // Built-in controls and the MP4 download remain available.
+      video.focus();
+    }
+  });
+}
